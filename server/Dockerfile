@@ -28,9 +28,10 @@ ENV KF_CONFIG=/app/config.toml \
     KF_STATE=/state \
     HOME=/tmp \
     TMPDIR=/tmp
-EXPOSE 8787
+# 8787: LAN (frames, settings page). 8788: away mode, signed frames only; reached by the tunnel, never published.
+EXPOSE 8787 8788
 
 HEALTHCHECK --interval=60s --timeout=5s --start-period=10s \
   CMD python -c "import urllib.request as u, sys; sys.exit(0 if u.urlopen('http://127.0.0.1:8787/healthz', timeout=4).status == 200 else 1)"
 
-CMD ["uvicorn", "--factory", "kindaframe.app:create_app", "--host", "0.0.0.0", "--port", "8787", "--no-server-header"]
+CMD ["python", "-m", "kindaframe.serve"]

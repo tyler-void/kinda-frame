@@ -16,7 +16,7 @@ local function reset_harness()
     H = {
         clock = 0, tasks = {},
         wifi = { on = true, connected = true, connect_delay = 2, enable_calls = 0, off_calls = 0 },
-        http = { code = 200, body = nil, err = nil, delay = 1, urls = {} },
+        http = { code = 200, body = nil, err = nil, delay = 1, urls = {}, headers = {} },
         repaints = 0, shown = {}, kills = 0,
         settings = {},
         pipes = {}, children = {},
@@ -113,15 +113,23 @@ stub("socketutil", {
         return function(chunk) if chunk then fh:write(chunk) else fh:close() end return 1 end
     end,
 })
-stub("socket.http", {
-    request = function(t)
-        H.http.urls[#H.http.urls + 1] = t.url
-        if H.http.err then return nil, H.http.err end
-        if H.http.body then t.sink(H.http.body) end
+local function fake_request(t)
+    H.http.urls[#H.http.urls + 1] = t.url
+    H.http.headers[#H.http.headers + 1] = t.headers or {}
+    if H.http.route then -- per-URL behaviour: return code/err/body for this URL
+        local res = H.http.route(t.url, t.headers)
+        if res.err then return nil, res.err end
+        if res.body then t.sink(res.body) end
         t.sink(nil)
-        return 1, H.http.code
-    end,
-})
+        return 1, res.code or 200
+    end
+    if H.http.err then return nil, H.http.err end
+    if H.http.body then t.sink(H.http.body) end
+    t.sink(nil)
+    return 1, H.http.code
+end
+stub("socket.http", { request = fake_request })
+stub("ssl.https", { request = fake_request })
 
 G_reader_settings = {
     readSetting = function(_, k) return H.settings[k] end,
@@ -161,7 +169,9 @@ local function fresh()
     H.settings.kindaframe_server_url = "http://192.168.1.60:8787/frame.png"
     H.http.body = NEW
     package.loaded["ui/screensaver"].screensaver_widget = { [1] = { [1] = { file = CURRENT, free = function() end }, dimen = {} } }
+    os.remove(TMP .. "/away.conf")
     plugin = setmetatable({ ui = { menu = { registerToMainMenu = function() end } } }, { __index = KindaFrame })
+    plugin._hmac = function(key, msg) return "sig(" .. key .. ")" .. #msg end
     plugin:init()
 end
 
@@ -289,6 +299,63 @@ describe("main: waking up mid-attempt (FR-011)", function()
         local l = log_lines()
         assert_eq(#l, 2); has(l[2], "outcome=new_frame")
         assert_eq(read(CURRENT), NEW)
+    end)
+end)
+
+describe("main: away mode (away.conf)", function()
+    local AWAY = "https://frame.example.com/frame.png"
+    before_each(function()
+        fresh()
+        write(TMP .. "/away.conf", "url=" .. AWAY .. "\nkey=" .. string.rep("k", 64) .. "\n")
+    end)
+    it("home unreachable (cafe): falls through to away, signed, and remembers it", function()
+        H.http.route = function(url)
+            if url:find("^http://") then return { err = "no route to host" } end -- home is plain http
+            return { code = 200, body = NEW }
+        end
+        plugin:onSuspend(); advance(5)
+        assert_eq(read(CURRENT), NEW)
+        assert_eq(#H.http.urls, 2)
+        assert_true(H.http.urls[2]:find("^https://frame.example.com/frame.png%?w=1072&h=1448&batt=84") ~= nil)
+        assert_eq(H.http.headers[1]["X-KF-Sig"], nil, "home request is not signed")
+        assert_true(H.http.headers[2]["X-KF-Sig"]:find("^sig%(kkkk") ~= nil)
+        assert_true(tonumber(H.http.headers[2]["X-KF-Time"]) ~= nil)
+        has(only_log(), "route=away")
+        assert_eq(H.settings.kindaframe_last_route, "away")
+        -- next sleep tries away first
+        H.http.urls, H.http.headers = {}, {}
+        plugin:onResume(); plugin:onSuspend(); advance(5)
+        assert_true(H.http.urls[1]:find("^https://") ~= nil)
+    end)
+    it("at home, home answers first and away is never contacted", function()
+        plugin:onSuspend(); advance(5)
+        assert_eq(#H.http.urls, 1); has(only_log(), "route=home")
+    end)
+    it("a refused signature is logged as http_401 on the away route, old frame kept", function()
+        H.http.route = function(url)
+            if url:find("^https://") then return { code = 401 } end
+            return { err = "timeout" }
+        end
+        plugin:onSuspend(); advance(30)
+        assert_eq(read(CURRENT), OLD)
+        local l = only_log(); has(l, "outcome=http_401"); has(l, "route=away")
+    end)
+    it("Test away connection uses only the away route", function()
+        H.screen_saver_mode = false
+        plugin:fetchNow("away"); advance(5)
+        assert_eq(#H.http.urls, 1); assert_true(H.http.urls[1]:find("^https://") ~= nil)
+        has(only_log(), "kind=manual")
+    end)
+    it("no home URL and no away.conf: skipped", function()
+        os.remove(TMP .. "/away.conf")
+        H.settings.kindaframe_server_url = nil
+        plugin:onSuspend(); advance(5)
+        has(only_log(), "outcome=skipped_no_url")
+    end)
+    it("away.conf alone is enough (no home URL set)", function()
+        H.settings.kindaframe_server_url = nil
+        plugin:onSuspend(); advance(5)
+        assert_eq(read(CURRENT), NEW); has(only_log(), "route=away")
     end)
 end)
 

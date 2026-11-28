@@ -18,8 +18,16 @@
 
 - Using the Kindle as a real monitor (VNC, screen streaming).
 - Colour, video, animation.
-- Access from outside the home network (the Kindle only needs the LAN). **Deferred, direction chosen (Tyler, 2026-11-18):** when needed, publish the frame endpoint through the existing Cloudflare tunnel (e.g. `frame.<domain>`) behind a secret token; the plugin tries the LAN URL first, then the public one (needs https + token support in the plugin). Until then, away from home the Kindle keeps showing its last frame.
 - Refreshing while asleep (RTC wake-ups) and an always-on dashboard mode. Revisit only if Tyler asks.
+
+## 2a. Away mode (outside the home network)
+
+**Done (Tyler, 2026-11-28; direction A chosen 2026-11-18).** Away from home (e.g. on a phone hotspot) the Kindle still gets a fresh frame:
+
+- **Server:** a second listener on port 8788 (`kindaframe/public.py`, started by `kindaframe/serve.py`) serves only `GET /frame.png`, and only to requests signed with the shared key `KF_PUBLIC_KEY` (`.env`, never in git). Signature: `X-KF-Time` + `X-KF-Sig = HMAC-SHA256(key, "GET\n<path>?<query>\n<time>")`, accepted once, within ±600 s. The key never travels, so it stays safe even though KOReader's https doesn't verify certificates. Anything else gets a bare 404/401. Port 8788 is never published; dispatch is by listening port, not headers, so the LAN app (settings page, uploads) can't be reached through it.
+- **Tunnel:** the existing Cloudflare tunnel routes a public hostname to `http://kinda-frame:8788`; the container joins the tunnel's Docker network through a server-only `compose.override.yaml` (see `compose.override.example.yaml`). The real hostname lives in `.local/infra.md`.
+- **Plugin:** reads `/mnt/us/kinda-frame/away.conf` (`url=`, `key=`; copied over SSH, never typed on the device). Tries the home URL first (at most 5 s when an away route exists), then the away URL; the route that worked last goes first next time. Menu: "Away mode" status and "Test away connection".
+- **Gotcha:** some mobile carriers answer non-existent names with their own IP. A Kindle that looked up the hostname before its DNS record existed may keep that cached answer for a while.
 
 ## 3. Device & environment
 

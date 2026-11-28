@@ -190,6 +190,6 @@ The owner can turn the refresh off, or go back to their previous sleep-screen se
 - **Orientation (owner's decision, revised 2026-11-18).** Selectable per device: portrait, or landscape resting on the left edge (the owner's preferred stand position: power button and USB on the right) or on the right edge.
 - **Board data comes from the server side.** RSS feeds, weather, calendars and trend data are fetched by the home server, which may use the internet; the Kindle itself still only talks to the home server (FR-014). Credentials and feed lists live in uncommitted server config.
 - **Double refresh accepted.** When a new image arrives, the screen refreshes twice during sleep (saved image, then new one). This is the price of instant sleep.
-- **Outside the home network** is out of scope for this feature: the Kindle keeps its last frame away from home. Chosen direction for a later feature: Cloudflare tunnel + secret token, LAN first (SPEC.md §2).
+- **Outside the home network** was out of scope for this feature. It was added afterwards as away mode: Cloudflare tunnel + signed requests, home URL first (SPEC.md §2a).
 - **Testing order.** Stories 2–3 are proven against a simple stand-in image source before the real server (Story 4) exists.
 - **Dependencies:** the existing jailbreak, the reading app and its remote-login access, and an always-on home server on the same network.

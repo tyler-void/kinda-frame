@@ -33,19 +33,22 @@ local _ = require("gettext")
 local T = ffiutil.template
 local Screen = Device.screen
 
+local away = require("kf/away")
 local budget = require("kf/budget")
 local fetchlog = require("kf/fetchlog")
 local pngcheck = require("kf/pngcheck")
 local req = require("kf/request")
 local Session = require("kf/session")
+local sign = require("kf/sign")
 
 -- Paths are module-level upvalues so the dev-machine harness (spec/main_spec.lua) can redirect them.
-local BASE, CURRENT, PART, LOGFILE
+local BASE, CURRENT, PART, LOGFILE, AWAY_CONF
 local function set_base(dir)
     BASE = dir
     CURRENT = BASE .. "/current.png"
     PART = CURRENT .. ".part"
     LOGFILE = BASE .. "/kindaframe.log"
+    AWAY_CONF = BASE .. "/away.conf"
 end
 set_base("/mnt/us/kinda-frame")
 local POLL_S = 0.25
@@ -79,6 +82,12 @@ local function read_all(path)
     return d
 end
 
+--- HMAC-SHA256 hex via KOReader's own ffi/sha2 (pure Lua). Injected into kf/sign.
+local function hmac_sha256_hex(key, msg)
+    local sha2 = require("ffi/sha2")
+    return sha2.hmac(sha2.sha256, key, msg)
+end
+
 local function close_fd(fd)
     pcall(function() ffi.C.close(fd) end)
 end
@@ -88,6 +97,7 @@ local KindaFrame = WidgetContainer:extend{
     is_doc_only = false,
 }
 KindaFrame._set_base = set_base -- test hook only
+KindaFrame._hmac = hmac_sha256_hex -- the dev-machine harness swaps in a stub (no ffi/sha2 there)
 
 function KindaFrame:init()
     self.session = Session.new(function() return time.to_s(time.monotonic()) end)
@@ -140,13 +150,24 @@ end
 -- Attempt lifecycle
 -- ---------------------------------------------------------------------------
 
-function KindaFrame:startAttempt(gen, kind)
-    local url = setting("server_url")
+--- Where to fetch from: the home URL (menu) and/or the away URL (away.conf), last-good first.
+-- only: "away" to force the away route (menu: Test away connection).
+function KindaFrame:routes(only)
+    local list = {}
+    local home = setting("server_url")
+    if only ~= "away" and req.valid_base(home) then list[#list + 1] = { name = "home", url = home } end
+    local conf = away.read(AWAY_CONF)
+    if conf then list[#list + 1] = { name = "away", url = conf.url, key = conf.key } end
+    return away.order(list, setting("last_route"))
+end
+
+function KindaFrame:startAttempt(gen, kind, only)
     if kind == "sleep" and not setting("enabled", false) then
         return -- disabled: the saved frame is shown, nothing else happens (no log spam on every sleep)
     end
-    if not req.valid_base(url) then
-        return self:log{ outcome = "skipped_no_url", kind = kind }
+    local routes = self:routes(only)
+    if #routes == 0 then
+        return self:log{ outcome = only == "away" and "skipped_no_away" or "skipped_no_url", kind = kind }
     end
 
     local eff
@@ -159,7 +180,7 @@ function KindaFrame:startAttempt(gen, kind)
     end
 
     local before = wifi_is_on()
-    local a = self.session:begin(gen, eff, { kind = kind, wifi_before = before, turned_on = false, url = url })
+    local a = self.session:begin(gen, eff, { kind = kind, wifi_before = before, turned_on = false, routes = routes })
     if not a then return end
     if not before then
         -- Quiet path: on Kindle this is just `wifid enable 1`, no "Scanning..." pop-ups over the sleep screen (R3).
@@ -190,26 +211,44 @@ function KindaFrame:startFetch(gen)
     local a = self.session:active()
     os.remove(PART)
     a.w, a.h = Screen:getWidth(), Screen:getHeight()
-    local url = req.build_url(a.url, a.w, a.h, battery(), setting("orient", "portrait"))
     local limit = math.max(1, math.floor(self.session:remaining()))
+    local batt, orient = battery(), setting("orient", "portrait")
+
+    -- Build every attempt in the parent (signing included); the child just performs them in order.
+    local plan = {}
+    for i, r in ipairs(a.routes) do
+        local full = req.build_url(r.url, a.w, a.h, batt, orient)
+        local headers
+        if r.key then headers = sign.headers(self._hmac, r.key, full, os.time()) end
+        -- With a second route, the first gets at most 5 s so a dead home server can't eat the budget.
+        local t = (#a.routes > 1 and i == 1) and math.min(5, math.max(1, math.floor(limit / 2))) or nil
+        plan[#plan + 1] = { name = r.name, url = full, headers = headers, timeout = t }
+    end
 
     local pid, fd = ffiutil.runInSubProcess(function(_pid, wfd)
         -- Child process: blocking I/O is fine here. Everything it needs is captured above.
-        local http = require("socket.http")
         local socketutil = require("socketutil") -- also patches socket.tcp to honour the timeouts
-        socketutil:set_timeout(limit, limit)
+        local started = os.time()
         local line
-        local fh = io.open(PART, "wb")
-        if not fh then
-            line = req.encode_result(nil, "cannot open " .. PART)
-        else
-            local r, code = http.request{
-                url = url, method = "GET", redirect = false,
-                sink = socketutil.file_sink(fh),
-            }
-            line = (r == nil) and req.encode_result(nil, code) or req.encode_result(code)
+        for _i, p in ipairs(plan) do
+            local left = math.max(1, limit - (os.time() - started))
+            local t = math.min(p.timeout or left, left)
+            socketutil:set_timeout(t, t)
+            local fh = io.open(PART, "wb")
+            if not fh then
+                line = req.encode_result(nil, "cannot open " .. PART, p.name)
+                break
+            end
+            local is_https = p.url:match("^https://") ~= nil
+            local client = is_https and require("ssl.https") or require("socket.http")
+            local reqt = { url = p.url, method = "GET", headers = p.headers, sink = socketutil.file_sink(fh) }
+            if not is_https then reqt.redirect = false end
+            local ok, r, code = pcall(client.request, reqt)
+            if not ok then r, code = nil, r end
+            line = (r == nil) and req.encode_result(nil, code, p.name) or req.encode_result(code, nil, p.name)
+            if r ~= nil and code == 200 then break end
         end
-        ffiutil.writeToFD(wfd, line, true)
+        ffiutil.writeToFD(wfd, line or req.encode_result(nil, "no route"), true)
     end, true)
 
     if not pid then return self:finish("error", { detail = fd }) end
@@ -239,11 +278,13 @@ end
 
 function KindaFrame:accept(gen, line)
     local a = self.session:active()
-    local outcome, detail = req.classify(line)
+    local outcome, detail, route = req.classify(line)
+    a.route = route
     if outcome ~= "ok" then
         os.remove(PART)
         return self:finish(outcome, { detail = detail })
     end
+    if route then save("last_route", route) end
     local ok, why = pngcheck.check_file(PART, a.w, a.h)
     if not ok then
         os.remove(PART)
@@ -327,7 +368,7 @@ function KindaFrame:finish(outcome, extra)
         pcall(NetworkMgr.turnOffWifi, NetworkMgr) -- we switched it on, so switch it off again (D7)
     end
     local fields = {
-        kind = a.kind, outcome = outcome, ms = a.ms, bytes = a.bytes,
+        kind = a.kind, outcome = outcome, ms = a.ms, bytes = a.bytes, route = a.route,
         wifi_before = a.wifi_before,
         -- What we left it as: off if we had to turn it on, otherwise untouched.
         wifi_after = (not a.turned_on) and wifi_is_on() or false,
@@ -349,12 +390,12 @@ end
 -- Menu (FR-020)
 -- ---------------------------------------------------------------------------
 
-function KindaFrame:fetchNow()
+function KindaFrame:fetchNow(only)
     if self.session:active() then
         UIManager:show(InfoMessage:new{ text = _("Kinda Frame: a fetch is already running."), timeout = 2 })
         return
     end
-    local ok, err = pcall(self.startAttempt, self, self.session.gen, "manual")
+    local ok, err = pcall(self.startAttempt, self, self.session.gen, "manual", only)
     if not ok then self:finish("error", { detail = err }) end
 end
 
@@ -452,6 +493,21 @@ function KindaFrame:addToMainMenu(menu_items)
             {
                 text = _("Fetch now"),
                 callback = function() self:fetchNow() end,
+            },
+            {
+                text_func = function()
+                    local conf, why = away.read(AWAY_CONF)
+                    if conf then
+                        return T(_("Away mode: on (%1)"), conf.url:match("^https?://([^/]+)") or "?")
+                    end
+                    return T(_("Away mode: off (%1)"), why or "no away.conf")
+                end,
+                enabled_func = function() return false end,
+            },
+            {
+                text = _("Test away connection"),
+                enabled_func = function() return away.read(AWAY_CONF) ~= nil end,
+                callback = function() self:fetchNow("away") end,
             },
             {
                 text = _("Last fetch status"),

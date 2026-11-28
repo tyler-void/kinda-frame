@@ -1,0 +1,33 @@
+local away = require("kf/away")
+local sign = require("kf/sign")
+
+describe("away.conf", function()
+    it("parses url and key, ignoring comments and spaces", function()
+        local c = away.parse("# away mode\nurl = https://frame.example.com/frame.png\nkey=" .. string.rep("a", 64) .. "\n")
+        assert_eq(c.url, "https://frame.example.com/frame.png"); assert_eq(#c.key, 64)
+    end)
+    it("rejects missing or malformed values", function()
+        assert_nil((away.parse("")))
+        assert_nil((away.parse("url=ftp://x/y\nkey=" .. string.rep("a", 64))))
+        assert_nil((away.parse("url=https://x/frame.png\nkey=short")))
+    end)
+    it("tries the route that worked last first", function()
+        local routes = { { name = "home" }, { name = "away" } }
+        assert_eq(away.order(routes, "away")[1].name, "away")
+        assert_eq(away.order(routes, "home")[1].name, "home")
+        assert_eq(away.order(routes, nil)[1].name, "home")
+    end)
+end)
+
+describe("request signing", function()
+    it("builds the same canonical string as the server (kindaframe/public.py canonical)", function()
+        -- The identical expected value is asserted in server/tests/test_public.py (test_canonical_matches_plugin).
+        assert_eq(sign.canonical("get", "https://frame.example.com/frame.png?w=1072&h=1448&batt=50&orient=left", 1795000000),
+            "GET\n/frame.png?w=1072&h=1448&batt=50&orient=left\n1795000000")
+        assert_eq(sign.path_query("https://h/frame.png"), "/frame.png?")
+    end)
+    it("puts time and HMAC into headers via the injected function", function()
+        local h = sign.headers(function(k, m) return k .. "|" .. m end, "K", "https://h/f.png?a=1", 42)
+        assert_eq(h["X-KF-Time"], "42"); assert_eq(h["X-KF-Sig"], "K|GET\n/f.png?a=1\n42")
+    end)
+end)

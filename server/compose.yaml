@@ -5,6 +5,10 @@
 #   mkdir -p photos                      # once; drop photos here for photo mode
 #   echo "KF_BIND=<server-lan-ip>" > .env   # once; publish on the LAN interface only
 #   docker compose -p kinda-frame up -d --build
+#
+# Away mode (optional): put KF_PUBLIC_KEY=<64 hex chars> in .env and attach the container to your
+# tunnel's Docker network with a compose.override.yaml (see compose.override.example.yaml). The
+# tunnel then routes https://<public-host>/ to http://kinda-frame:8788. Port 8788 is never published.
 name: kinda-frame
 
 services:
@@ -20,6 +24,8 @@ services:
       - ./config.toml:/app/config.toml:ro
       - ./photos:/photos:ro
       - state:/state
+    environment:
+      KF_PUBLIC_KEY: ${KF_PUBLIC_KEY:-}  # empty = away mode off (port 8788 refuses everything)
     read_only: true
     tmpfs:
       - /tmp:size=256m

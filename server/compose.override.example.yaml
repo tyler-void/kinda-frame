@@ -1,0 +1,10 @@
+# Copy to compose.override.yaml on the server (git-ignored) to enable away mode through a tunnel.
+# Docker Compose merges it automatically with compose.yaml.
+services:
+  frame:
+    networks: [default, tunnel]
+
+networks:
+  tunnel:
+    external: true
+    name: <your-tunnel-network>   # the Docker network your cloudflared connector runs on

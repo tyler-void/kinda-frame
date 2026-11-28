@@ -26,22 +26,26 @@ function M.build_url(base, w, h, batt, orient)
     return base .. sep .. q
 end
 
-function M.encode_result(code, err)
-    if code then return "HTTP " .. tostring(code) end
-    return "ERR " .. tostring(err or "unknown"):gsub("[\r\n]", " ")
+--- route: optional "home" | "away" (which server answered / was tried last)
+function M.encode_result(code, err, route)
+    local r = route and (" @" .. route) or ""
+    if code then return "HTTP " .. tostring(code) .. r end
+    return "ERR " .. (tostring(err or "unknown"):gsub("[\r\n]", " ")) .. r
 end
 
---- @return outcome, detail   where outcome is "ok" | "http_<code>" | "unreachable" | "timeout"
+--- @return outcome, detail, route   outcome is "ok" | "http_<code>" | "unreachable" | "timeout"
 function M.classify(line)
     if type(line) ~= "string" or line == "" then return "unreachable", "no result from child" end
+    local route = line:match(" @(%a+)$")
+    line = line:gsub(" @%a+$", "")
     local code = line:match("^HTTP (%d+)")
     if code then
-        if code == "200" then return "ok" end
-        return "http_" .. code
+        if code == "200" then return "ok", nil, route end
+        return "http_" .. code, nil, route
     end
     local err = line:match("^ERR (.*)$") or line
-    if err:lower():find("timeout", 1, true) then return "timeout", err end
-    return "unreachable", err
+    if err:lower():find("timeout", 1, true) then return "timeout", err, route end
+    return "unreachable", err, route
 end
 
 return M
