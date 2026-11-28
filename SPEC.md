@@ -29,6 +29,14 @@
 - **Plugin:** reads `/mnt/us/kinda-frame/away.conf` (`url=`, `key=`; copied over SSH, never typed on the device). Tries the home URL first (at most 5 s when an away route exists), then the away URL; the route that worked last goes first next time. Menu: "Away mode" status and "Test away connection".
 - **Gotcha:** some mobile carriers answer non-existent names with their own IP. A Kindle that looked up the hostname before its DNS record existed may keep that cached answer for a while.
 
+## 2b. Frame content page and Claude Code usage (2026-11-28)
+
+- **Frame content page (KOReader):** Kinda Frame → "Frame content…" shows what the server renders (mode, art generators and order, photo order and fit, mixed strategy) as buttons; a tap saves it. Server: `GET/POST /api/settings` (`kindaframe/device_api.py`), only those keys; calendars, location and time zone stay on the LAN web page. On the LAN a POST must be `application/json` (no CORS, so not cross-site). Away it goes through port 8788, signed; a POST's signature also covers `SHA-256(body)`.
+- **Claude Code on the daily board:** 5-hour and weekly limit bars, context use and costs, sent to `POST /api/usage` (`kindaframe/usage.py`, kept in `/state/usage.json`, shown for 6 h).
+  - `tools/claude-statusline.py`, set as Claude Code's `statusLine` (can chain an existing one), sends `rate_limits` and `context_window` at most once a minute. The status line is the only documented source of the limit percentages.
+  - `tools/push-ccusage.py` plus `tools/systemd/` timer (every 5 min) send ccusage totals (today, week, current 5-hour block) read from the local session logs at API list prices; ccusage telemetry is off. Costs from several machines are added up.
+  - Both read `~/.config/kinda-frame/push.conf` (`url=`, `key=`, mode 600) and sign like the Kindle.
+
 ## 3. Device & environment
 
 ### Known

@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import web
+from . import device_api, web
 from .config import Config
 from .imaging.orient import ORIENTS
 from .render import FrameCache, NoContent, Renderer
@@ -84,12 +84,14 @@ def create_app(cfg: Config | None = None, store: ConfigStore | None = None) -> F
     app.state.cache = cache
     app.state.renderer = renderer
     app.state.status = status
+    app.state.store = store
     if store is not None:
         def apply(new_cfg: Config) -> None:
             renderer.reconfigure(new_cfg)
             cache.clear()  # prepared frames were made with the old settings
         store.on_change(apply)
         web.install(app, store, renderer, status)
+        device_api.install(app, store, renderer)
 
     @app.get("/frame.png")
     def frame(request: Request):

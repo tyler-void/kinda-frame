@@ -33,7 +33,17 @@
   .tomorrow { margin-top: 1.8vmin; font-size: 2.4vmin; display: flex; align-items: center; gap: 1.4vmin; }
   .tomorrow .icon-s { width: 4.6vmin; height: 4.6vmin; }
 
-  .agenda { grid-area: agenda; overflow: hidden; }
+  .agenda { grid-area: agenda; overflow: hidden; display: flex; flex-direction: column; }
+
+  .usage { margin-top: auto; padding-top: 2.6vmin; }
+  .meter { display: grid; grid-template-columns: 1fr auto; row-gap: 0.6vmin; margin-bottom: 1.6vmin; font-size: 2.3vmin; }
+  .meter .pct { font-weight: bold; }
+  .meter .sub { grid-column: 1 / -1; font-size: 1.9vmin; }
+  .bar { grid-column: 1 / -1; height: 1.6vmin; border: 0.25vmin solid #000; }
+  .bar i { display: block; height: 100%; background: #000; }
+  .cost { display: flex; justify-content: space-between; font-size: 2.3vmin; padding: 0.5vmin 0;
+          border-top: 0.15vmin solid #555; }
+  .cost:last-of-type { margin-bottom: 1.2vmin; }
   h2 { font-size: 2.4vmin; text-transform: uppercase; letter-spacing: 0.12em; border-bottom: 0.25vmin solid #000;
        padding-bottom: 0.8vmin; margin-bottom: 1.2vmin; }
   h2.next { margin-top: 2.6vmin; }
@@ -112,6 +122,23 @@
     {%- if calendar.data.failed %}<p class="na muted">{{ calendar.data.failed }} calendar(s) unavailable</p>{% endif %}
   {%- else %}
     <p class="na"><b>Calendar unavailable</b> <span class="muted">· {{ calendar.error }}</span></p>
+  {%- endif %}
+  {%- if usage %}
+    <div class="usage">
+      <h2>Claude Code</h2>
+      {%- for key in ("five_hour", "seven_day", "context") if usage[key] is defined %}{% set m = usage[key] %}
+      <div class="meter">
+        <span>{{ m.label }}</span>
+        <span class="pct">{{ "—" if m.pct is none else (m.pct|round|int|string + "%") }}</span>
+        {%- if m.pct is not none %}<div class="bar"><i style="width: {{ m.pct }}%"></i></div>{% endif %}
+        {%- if m.reset %}<span class="sub muted">{{ m.reset }}</span>{% endif %}
+      </div>
+      {%- endfor %}
+      {%- for c in usage.get("costs", []) %}
+      <div class="cost"><span>{{ c.label }}</span><b>{{ c.value }}</b></div>
+      {%- endfor %}
+      <p class="sub muted" style="font-size: 1.9vmin">Updated {{ usage.updated }} · {{ usage.source }}{% if usage.session_usd is defined %} · session ${{ "%.2f"|format(usage.session_usd) }}{% endif %}</p>
+    </div>
   {%- endif %}
   </section>
 

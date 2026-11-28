@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import art, boards, photo
+from . import art, boards, photo, usage
 from .art.base import art_area
 from .config import Config
 from .imaging import grey16
@@ -127,8 +127,10 @@ class Renderer:
             if self._html is None:
                 self._html = html.shared()
             tz = ZoneInfo(self.cfg.timezone)
-            ctx = boards.BoardContext(now=datetime.now(tz), tz=tz, cache=self.sources, battery=self.battery,
-                                      w=cw, h=ch, orient=orient)
+            local_now = datetime.now(tz)
+            ctx = boards.BoardContext(now=local_now, tz=tz, cache=self.sources, battery=self.battery,
+                                      w=cw, h=ch, orient=orient,
+                                      usage=usage.summary(self.cfg.state_dir, local_now))
             page = boards.render_html(self.cfg.board, self.cfg.boards.get(self.cfg.board, {}), ctx)
             img = grey16.quantize(self._html.render(page, cw, ch), dither=False)  # crisp text: no dithering
             return Frame(grey16.to_png(to_buffer(img, orient)), "dashboard", self.cfg.board, None, now, w, h, orient)

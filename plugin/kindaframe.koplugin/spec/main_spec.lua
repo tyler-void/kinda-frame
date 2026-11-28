@@ -128,6 +128,11 @@ local function fake_request(t)
     t.sink(nil)
     return 1, H.http.code
 end
+stub("ltn12", {
+    sink = { table = function(t) return function(chunk) if chunk then t[#t + 1] = chunk end return 1 end end },
+    source = { string = function(str) return function() local s = str; str = nil; return s end end },
+})
+stub("ui/widget/buttondialog", { new = function(_, o) o.kind = "ButtonDialog"; return o end })
 stub("socket.http", { request = fake_request })
 stub("ssl.https", { request = fake_request })
 
@@ -434,6 +439,72 @@ describe("main: settings and manual fetch", function()
         plugin:onSuspend(); advance(5)
         local l = log_lines()
         assert_eq(#l, 2); has(l[1], "outcome=cancelled_sleep"); has(l[2], "outcome=new_frame")
+    end)
+end)
+
+describe("main: frame content page (server settings)", function()
+    local SETTINGS = { mode = "art", modes = { "art", "photo", "dashboard", "mixed" },
+        art = { generators = { "orbits" }, all = { "chladni", "orbits" }, order = "random" },
+        photo = { order = "random", fit = "crop" }, mixed = { strategy = "schedule", schedule = {} } }
+    local DECODED -- what the fake JSON decoder returns for the server's answer
+    local function dialog() for i = #H.shown, 1, -1 do if H.shown[i].kind == "ButtonDialog" then return H.shown[i] end end end
+    local function button(d, text)
+        for _r, row in ipairs(d.buttons) do for _b, b in ipairs(row) do if b.text == text then return b end end end
+    end
+    before_each(function()
+        fresh()
+        H.screen_saver_mode = false
+        DECODED = SETTINGS
+        plugin._json = function()
+            return { decode = function() return DECODED end, encode = function(t) H.encoded = t; return "PATCH" end }
+        end
+        plugin._sha256 = function(b) return "sha(" .. b .. ")" end
+        H.http.route = function(url) return { code = 200, body = "{json}" } end
+    end)
+    it("loads the settings from the home server and shows them as buttons", function()
+        plugin:openContent(); advance(3)
+        assert_eq(H.http.urls[1], "http://192.168.1.60:8787/api/settings")
+        local d = dialog()
+        assert_true(d ~= nil, "dialog shown")
+        assert_true(button(d, "✓ Art") ~= nil)
+        assert_eq(d.title, "Frame content")
+    end)
+    it("tapping a choice POSTs the patch and shows the server's new state", function()
+        plugin:openContent(); advance(3)
+        DECODED = { mode = "dashboard", modes = SETTINGS.modes, art = SETTINGS.art, photo = SETTINGS.photo, mixed = SETTINGS.mixed }
+        button(dialog(), "Dashboard").callback(); advance(3)
+        assert_eq(H.encoded.mode, "dashboard")
+        assert_eq(H.http.headers[2]["Content-Type"], "application/json")
+        assert_eq(H.http.headers[2]["Content-Length"], "5")
+        assert_true(button(dialog(), "✓ Dashboard") ~= nil)
+    end)
+    it("away: the API goes to the away origin, signed over the body", function()
+        write(TMP .. "/away.conf", "url=https://frame.example.com/frame.png\nkey=" .. string.rep("k", 64) .. "\n")
+        H.http.route = function(url)
+            if url:find("^http://") then return { err = "no route to host" } end
+            return { code = 200, body = "{json}" }
+        end
+        plugin:openContent(); advance(8)
+        assert_eq(H.http.urls[2], "https://frame.example.com/api/settings")
+        assert_true(H.http.headers[2]["X-KF-Sig"] ~= nil)
+        assert_eq(dialog().title, "Frame content (away)")
+        button(dialog(), "Photos").callback(); advance(8)
+        -- the last good route (away) goes first now; its signature covers the body
+        assert_eq(H.http.urls[3], "https://frame.example.com/api/settings")
+        assert_eq(H.http.headers[3]["X-KF-Sig"], "sig(" .. string.rep("k", 64) .. ")" .. #("POST\n/api/settings?\n" .. H.http.headers[3]["X-KF-Time"] .. "\nsha(PATCH)"))
+        os.remove(TMP .. "/away.conf")
+    end)
+    it("a server error is shown and nothing crashes", function()
+        H.http.route = function() return { code = 400, body = "{err}" } end
+        DECODED = { error = "mode must be one of art, photo" }
+        plugin:openContent(); advance(3)
+        assert_eq(H.shown[#H.shown].text, "mode must be one of art, photo")
+    end)
+    it("unreachable server: a short message, no dialog", function()
+        H.http.route = function() return { err = "connection refused" } end
+        plugin:openContent(); advance(3)
+        assert_true(H.shown[#H.shown].text:find("not reachable", 1, true) ~= nil)
+        assert_nil(dialog())
     end)
 end)
 

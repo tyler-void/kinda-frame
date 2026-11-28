@@ -77,6 +77,7 @@ class BoardContext:
     h: int
     orient: str
     http: Callable[[str], bytes] | None = None  # injectable for tests
+    usage: dict | None = None  # Claude Code usage summary (usage.summary), None = not shown
 
     def source(self, key: str, ttl: float, fetch: Callable[[], Any]) -> Section:
         return self.cache.get(key, ttl, fetch)

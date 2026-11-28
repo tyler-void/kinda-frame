@@ -35,6 +35,7 @@ local Screen = Device.screen
 
 local away = require("kf/away")
 local budget = require("kf/budget")
+local content = require("kf/content")
 local fetchlog = require("kf/fetchlog")
 local pngcheck = require("kf/pngcheck")
 local req = require("kf/request")
@@ -98,6 +99,8 @@ local KindaFrame = WidgetContainer:extend{
 }
 KindaFrame._set_base = set_base -- test hook only
 KindaFrame._hmac = hmac_sha256_hex -- the dev-machine harness swaps in a stub (no ffi/sha2 there)
+KindaFrame._sha256 = function(data) return require("ffi/sha2").sha256(data) end
+KindaFrame._json = function() local ok, j = pcall(require, "rapidjson"); return ok and j or require("json") end
 
 function KindaFrame:init()
     self.session = Session.new(function() return time.to_s(time.monotonic()) end)
@@ -399,6 +402,142 @@ function KindaFrame:fetchNow(only)
     if not ok then self:finish("error", { detail = err }) end
 end
 
+-- ---------------------------------------------------------------------------
+-- Frame content page (server settings, GET/POST /api/settings; server: device_api.py)
+-- ---------------------------------------------------------------------------
+
+local API_TIMEOUT_S = 25 -- whole request, all routes
+local API_HOME_S = 4 -- the home server either answers quickly or isn't there (away from home)
+
+--- Call the server's API over the same routes as the frame (home first, then away, signed).
+-- Runs in a forked child like the frame fetch; `done(code|nil, body_or_error, route)` runs in the UI.
+function KindaFrame:apiRequest(method, path, body, done)
+    local plan = {}
+    local routes = self:routes()
+    for i, r in ipairs(routes) do
+        local origin = content.origin(r.url)
+        if origin then
+            local url = origin .. path
+            local headers = { ["Content-Type"] = body and "application/json" or nil,
+                ["Content-Length"] = body and tostring(#body) or nil }
+            if r.key then
+                for k, v in pairs(sign.headers(self._hmac, r.key, url, os.time(), method, body and self._sha256(body))) do
+                    headers[k] = v
+                end
+            end
+            plan[#plan + 1] = { name = r.name, url = url, headers = headers,
+                timeout = (#routes > 1 and i == 1) and API_HOME_S or nil }
+        end
+    end
+    if #plan == 0 then return done(nil, _("Set the server URL or away.conf first.")) end
+
+    local pid, fd = ffiutil.runInSubProcess(function(_pid, wfd)
+        local ltn12 = require("ltn12")
+        local socketutil = require("socketutil")
+        local started = os.time()
+        local out
+        for _i, p in ipairs(plan) do
+            local left = math.max(1, API_TIMEOUT_S - (os.time() - started))
+            local t = math.min(p.timeout or left, left)
+            socketutil:set_timeout(t, t)
+            local sink = {}
+            local reqt = { url = p.url, method = method, headers = p.headers, sink = ltn12.sink.table(sink),
+                source = body and ltn12.source.string(body) or nil }
+            local is_https = p.url:match("^https://") ~= nil
+            if not is_https then reqt.redirect = false end
+            local ok, r, code = pcall((is_https and require("ssl.https") or require("socket.http")).request, reqt)
+            if ok and r ~= nil and type(code) == "number" then
+                out = "HTTP " .. code .. " @" .. p.name .. "\n" .. table.concat(sink)
+                break
+            end
+            out = "ERR " .. tostring(ok and code or r):gsub("[\r\n]", " ") .. " @" .. p.name
+        end
+        ffiutil.writeToFD(wfd, out or "ERR no route", true)
+    end, true)
+    if not pid then return done(nil, tostring(fd)) end
+
+    local deadline = time.to_s(time.monotonic()) + API_TIMEOUT_S + 2
+    local function poll()
+        if ffiutil.isSubProcessDone(pid) then
+            local code, text, route = content.parse_reply(ffiutil.readAllFromFD(fd))
+            if code and route then save("last_route", route) end
+            return done(code, text, route)
+        end
+        if time.to_s(time.monotonic()) > deadline then
+            ffiutil.terminateSubProcess(pid)
+            UIManager:scheduleIn(1, function() ffiutil.isSubProcessDone(pid) end)
+            close_fd(fd)
+            return done(nil, "timeout")
+        end
+        UIManager:scheduleIn(POLL_S, poll)
+    end
+    poll()
+end
+
+--- Decode an API answer. @return table|nil, error
+function KindaFrame:apiResult(code, text)
+    if not code then return nil, T(_("Server not reachable: %1"), text) end
+    local ok, data = pcall(self._json().decode, text)
+    if code ~= 200 then
+        return nil, (ok and type(data) == "table" and data.error) or T(_("Server answered HTTP %1"), code)
+    end
+    if not ok or type(data) ~= "table" then return nil, _("Unexpected answer from the server") end
+    return data
+end
+
+function KindaFrame:openContent()
+    local loading = InfoMessage:new{ text = _("Kinda Frame: loading frame content…") }
+    UIManager:show(loading)
+    self:apiRequest("GET", "/api/settings", nil, function(code, text, route)
+        UIManager:close(loading)
+        local data, err = self:apiResult(code, text)
+        if not data then return UIManager:show(InfoMessage:new{ text = err, timeout = 4 }) end
+        self:showContent(data, route)
+    end)
+end
+
+function KindaFrame:changeContent(patch)
+    local body = self._json().encode(patch)
+    self:apiRequest("POST", "/api/settings", body, function(code, text, route)
+        local data, err = self:apiResult(code, text)
+        if not data then
+            UIManager:show(InfoMessage:new{ text = err, timeout = 4 })
+            return self:openContent() -- show the server's actual state again
+        end
+        self:showContent(data, route)
+    end)
+end
+
+function KindaFrame:showContent(data, route)
+    local ButtonDialog = require("ui/widget/buttondialog")
+    local dialog
+    local buttons = {}
+    for _r, row in ipairs(content.rows(data)) do
+        local brow = {}
+        for _b, b in ipairs(row) do
+            local patch = b.patch
+            brow[#brow + 1] = {
+                text = b.text,
+                enabled = b.enabled ~= false,
+                callback = patch and function()
+                    UIManager:close(dialog)
+                    self:changeContent(patch)
+                end or nil,
+            }
+        end
+        buttons[#buttons + 1] = brow
+    end
+    buttons[#buttons + 1] = {
+        { text = _("Close"), callback = function() UIManager:close(dialog) end },
+        { text = _("Close and fetch frame"), callback = function()
+            UIManager:close(dialog)
+            self:fetchNow()
+        end },
+    }
+    dialog = ButtonDialog:new{ title = content.title(data, route), title_align = "center", buttons = buttons }
+    UIManager:show(dialog)
+end
+
 function KindaFrame:editUrl(touchmenu_instance)
     local dialog
     dialog = InputDialog:new{
@@ -489,6 +628,10 @@ function KindaFrame:addToMainMenu(menu_items)
                 end,
                 enabled_func = function() return false end,
                 separator = true,
+            },
+            {
+                text = _("Frame content…"),
+                callback = function() self:openContent() end,
             },
             {
                 text = _("Fetch now"),

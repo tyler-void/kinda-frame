@@ -198,4 +198,5 @@ def build(settings: dict, ctx: BoardContext) -> dict:
         "units": "°F" if settings.get("units") == "imperial" else "°C",
         "weather": weather,
         "calendar": calendar,
+        "usage": ctx.usage,
     }

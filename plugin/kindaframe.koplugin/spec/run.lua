@@ -7,7 +7,7 @@ Specs are the files spec/*_spec.lua listed below: pure kf/ modules, plus main_sp
 
 package.path = "./?.lua;" .. package.path
 
-local SPECS = { "budget", "pngcheck", "session", "fetchlog", "request", "away", "main" }
+local SPECS = { "budget", "pngcheck", "session", "fetchlog", "request", "away", "content", "main" }
 
 local passed, failed, current, befores = 0, 0, {}, {}
 

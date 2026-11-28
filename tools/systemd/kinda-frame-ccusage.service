@@ -1,0 +1,11 @@
+# Sends this machine's Claude Code cost totals (ccusage) to the kinda-frame board.
+# Install: copy both files to ~/.config/systemd/user/, adjust ExecStart's path, then
+#   systemctl --user daemon-reload && systemctl --user enable --now kinda-frame-ccusage.timer
+[Unit]
+Description=kinda-frame: push Claude Code costs (ccusage)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/Documents/Projects/kinda-frame/tools/push-ccusage.py
+Nice=10
