@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 from . import device_api, web
-from .config import Config
+from .config import RENAMED_GENERATORS, Config
 from .imaging.orient import ORIENTS
 from .render import FrameCache, NoContent, Renderer
 from .settings_store import ConfigStore
@@ -54,6 +54,9 @@ def frame_response(request: Request, renderer: Renderer, cache: FrameCache, stat
         else:
             f = cache.get(w, h, orient)
     except KeyError:
+        if gen in RENAMED_GENERATORS:  # a seed from a retired generator can't be re-rendered: say so
+            return JSONResponse({"error": f"art generator {gen!r} was retired; its successor is "
+                                          f"{RENAMED_GENERATORS[gen]!r} (seeds don't carry over)"}, status_code=400)
         return JSONResponse({"error": f"unknown art generator {gen!r}"}, status_code=400)
     except NoContent as e:
         return JSONResponse({"error": str(e)}, status_code=503, headers={"Retry-After": "300"})

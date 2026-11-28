@@ -103,3 +103,8 @@ def test_healthz(client):
     client.get("/frame.png", params={"w": W, "h": H})
     j = client.get("/healthz").json()
     assert j["status"] == "ok" and j["mode"] == "art" and j["last_render"] and j["last_source"]
+
+
+def test_retired_generator_in_url_explains_itself(client):
+    r = client.get("/frame.png", params={"w": W, "h": H, "art": "chladni", "seed": 8})
+    assert r.status_code == 400 and "retired" in r.json()["error"] and "contours" in r.json()["error"]
