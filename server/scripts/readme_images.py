@@ -1,11 +1,13 @@
 """Regenerate the README images in docs/img/ (run from server/: `uv run python scripts/readme_images.py`).
 
-Everything is rendered by the real code, offline, with example data only (Berlin, a fake calendar):
+Everything is rendered by the real code, offline, with example data only (Berlin, a fake calendar,
+made-up Claude Code usage), in the Intaglio design system:
   kindle-mockup.png    SVG mock-up of a generic e-reader: portrait art + landscape dashboard on a stand
   art-generators.png   the four art generators, two seeds each
   dashboard.png        the daily board, portrait and landscape side by side
   settings-page.png    screenshot of the LAN settings page
-Needs Playwright's Chromium (`uv run playwright install chromium`).
+Needs Playwright's Chromium (`uv run playwright install chromium`), or run it in the server container.
+KF_README_OUT overrides the output folder.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import socket
 import tempfile
 import threading
@@ -25,15 +28,14 @@ import numpy as np
 import uvicorn
 from PIL import Image
 
-from kindaframe import art, boards
-from kindaframe.art.base import art_area
+from kindaframe import art, boards, figure
 from kindaframe.boards.base import BoardContext, SourceCache
 from kindaframe.boards.daily import board as daily
 from kindaframe.html import HtmlRenderer
 from kindaframe.imaging import grey16
 from kindaframe.settings_store import ConfigStore
 
-OUT = Path(__file__).resolve().parents[2] / "docs" / "img"
+OUT = Path(os.environ.get("KF_README_OUT") or Path(__file__).resolve().parents[2] / "docs" / "img")
 W, H = 1072, 1448
 TZ = ZoneInfo("Europe/Berlin")
 NOW = datetime(2026, 11, 18, 8, 5, tzinfo=TZ)
@@ -106,14 +108,28 @@ def fake_http(url: str) -> bytes:
 
 
 # ----------------------------------------------------------------------------- renders
-def art_piece(name: str, seed: int, w: int = W, h: int = H) -> Image.Image:
-    aw, ah = art_area(w, h)
-    return art.compose(art.GENERATORS[name](np.random.default_rng(seed), aw, ah), w, h, seed, name)
+# Made-up numbers in the shape usage.summary() returns (no real usage in the repo).
+USAGE = {
+    "updated": "3 min ago", "source": "laptop",
+    "five_hour": {"label": "5-hour limit", "short": "5-hour", "pct": 38.0, "reset": "resets 10:00"},
+    "seven_day": {"label": "Weekly limit", "short": "Week", "pct": 46.0, "reset": "resets Mon 09:00"},
+    "context": {"label": "Context", "short": "Context", "pct": 21.0, "reset": "Opus · 1M"},
+    "costs": [{"short": s, "dollars": d} for s, d in
+              (("5 h", "$12"), ("Today", "$12"), ("Week", "$96"), ("Month", "$410"), ("Year", "$2,180"))],
+}
+
+
+def art_piece(html: HtmlRenderer, name: str, seed: int, w: int = W, h: int = H) -> Image.Image:
+    """An art frame as the server makes it: the Intaglio figure plate (Pl. 322 = the example date)."""
+    iw, ih = figure.image_box(w, h)
+    piece = art.GENERATORS[name](np.random.default_rng(seed), iw, ih)
+    page = figure.page(art.dithered(piece, iw, ih), w, h, piece.title, piece.params, f"Pl. 322 · {name} · seed {seed}")
+    return grey16.quantize(html.render(page, w, h), dither=False)
 
 
 def dashboard(html: HtmlRenderer, w: int, h: int) -> Image.Image:
     ctx = BoardContext(now=NOW, tz=TZ, cache=SourceCache(), battery=82, w=w, h=h,
-                       orient="portrait" if w < h else "left", http=fake_http)
+                       orient="portrait" if w < h else "left", http=fake_http, usage=USAGE)
     page = boards.render_html("daily", EXAMPLE, ctx)
     return grey16.quantize(html.render(page, w, h), dither=False)
 
@@ -151,7 +167,7 @@ def e_reader(x: float, y: float, screen: Image.Image, scale: float, rotate: int 
 def mockup(html: HtmlRenderer) -> Image.Image:
     # Device at scale 0.42: screen 450 x 608, bezels 34 / 40 / 74 -> 518 x 722 upright.
     # Rotated -90 about its centre (259, 361): bottom edge at y + 361 + 259 = y + 620.
-    portrait_art = art_piece("attractor", 2)
+    portrait_art = art_piece(html, "attractor", 2)
     land = dashboard(html, H, W).transpose(Image.Transpose.ROTATE_270)  # as the Kindle buffer holds it
     s = 0.42
     W_SCENE, H_SCENE = 1600, 980
@@ -188,11 +204,14 @@ def settings_page(html: HtmlRenderer) -> Image.Image:
     BoardContext.get = lambda self, url: fake_http(url)  # offline previews
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / "config.toml"
+        (Path(tmp) / "photos").mkdir()  # never the real photo folder: these images go into a public repo
         base.write_text(f"""mode = "mixed"
 timezone = "Europe/Berlin"
 [mixed]
 strategy = "schedule"
 schedule = [{{ from = "06:30", mode = "dashboard" }}, {{ from = "21:00", mode = "art" }}]
+[photo]
+dir = "{Path(tmp) / 'photos'}"
 [boards.daily]
 location_label = "{EXAMPLE['location_label']}"
 latitude = 52.52
@@ -241,7 +260,7 @@ def main() -> None:
              ("chladni", 8), ("flowfield", 2), ("attractor", 2), ("orbits", 6)]
     sheet = Image.new("L", (tw * 4 + 50, th * 2 + 30), 200)
     for i, (name, seed) in enumerate(picks):
-        sheet.paste(art_piece(name, seed).resize((tw, th), Image.Resampling.LANCZOS),
+        sheet.paste(art_piece(html, name, seed).resize((tw, th), Image.Resampling.LANCZOS),
                     (10 + (i % 4) * (tw + 10), 10 + (i // 4) * (th + 10)))
     sheet.save(OUT / "art-generators.png", optimize=True)
     print("art-generators.png")

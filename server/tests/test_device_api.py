@@ -282,3 +282,14 @@ def test_settings_page_loads_the_design_system_files(lan):
 
 def test_away_port_does_not_serve_the_design_system_files(public):
     assert public.get("/ig/bundle.css", headers=signed("GET", "/ig/bundle.css")).status_code == 404
+
+
+def test_event_rows_are_budgeted_when_the_usage_block_is_shown():
+    from .test_dashboard import NOW as DAY, SETTINGS, TZ as DTZ, fake_http  # the calendar fixture's day
+    u = {"updated": "now", "source": "a", "five_hour": {"label": "5", "short": "5-hour", "pct": 1.0, "reset": ""}}
+    def html(w, h, usage):
+        ctx = BoardContext(now=DAY, tz=DTZ, cache=SourceCache(), battery=50, w=w, h=h,
+                           orient="left" if w > h else "portrait", http=fake_http, usage=usage)
+        return boards.render_html("daily", SETTINGS, ctx)
+    assert html(H, W, None).count('class="ig-event"') > html(H, W, u).count('class="ig-event"') <= 2
+    assert html(W, H, u).count('class="ig-event"') <= 1
