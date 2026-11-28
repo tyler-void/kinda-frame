@@ -2,8 +2,9 @@
 """Send this machine's Claude Code cost totals (from ccusage) to the kinda-frame daily board.
 
 ccusage reads the local Claude Code session logs (~/.claude/projects) and prices them at API list
-prices; nothing is fetched from Anthropic. This script asks it for today, this week and the active
-5-hour block, and POSTs the totals to the frame server's /api/usage, signed with the away-mode key
+prices; nothing is fetched from Anthropic. This script asks it for today, this week, the active
+5-hour block and each month of this year (the server keeps month totals, so they survive Claude
+Code deleting old logs), and POSTs the totals to the frame server's /api/usage, signed with the away-mode key
 (same push.conf as tools/claude-statusline.py):
 
     ~/.config/kinda-frame/push.conf   url=https://frame.<domain>   key=<KF_PUBLIC_KEY>
@@ -64,6 +65,10 @@ def collect() -> dict:
     weeks = ccusage("weekly").get("weekly") or []
     if weeks:
         out["week"] = {"cost_usd": weeks[-1]["totalCost"], "tokens": weeks[-1]["totalTokens"]}
+    months = ccusage("monthly", "--since", datetime.now().strftime("%Y0101")).get("monthly") or []
+    if months:
+        out["months"] = {m["period"]: {"cost_usd": m["totalCost"], "tokens": m["totalTokens"]}
+                         for m in months if m.get("period")}
     blocks = [b for b in ccusage("blocks", "--active").get("blocks") or [] if b.get("isActive")]
     if blocks:
         b = blocks[-1]
@@ -99,7 +104,10 @@ def main() -> None:
         print("ccusage: no usage found", file=sys.stderr)
         return
     status = push(conf, {"source": source, "ccusage": totals})
-    print(f"sent {source}: " + ", ".join(f"{k} ${v['cost_usd']:.2f}" for k, v in totals.items()) + f" -> HTTP {status}")
+    shown = {k: v for k, v in totals.items() if k != "months"}
+    year = sum(v["cost_usd"] for v in totals.get("months", {}).values())
+    print(f"sent {source}: " + ", ".join(f"{k} ${v['cost_usd']:.2f}" for k, v in shown.items())
+          + f", year ${year:.2f} -> HTTP {status}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,12 @@ A second sender, `tools/push-ccusage.py` (a timer on each machine), adds what cc
 the local Claude Code session logs (list-price cost and tokens, no API involved):
 
     {"source": "<hostname>", "ccusage": {"today": {"cost_usd": 13.78, "tokens": 15253328},
-                                         "week": {...}, "block": {..., "ends_at": <epoch>}}}
+                                         "week": {...}, "block": {..., "ends_at": <epoch>},
+                                         "months": {"2026-11": {"cost_usd": ..., "tokens": ...}, ...}}}
+
+Months are kept here per machine (the highest total seen for each), because Claude Code deletes
+old session logs (cleanupPeriodDays, 30 days by default) and ccusage can only count what's left.
+"This year" adds up the stored months.
 
 The 5-hour and weekly limits belong to the account, so the newest snapshot that has them wins,
 whichever machine sent it. Context is per session: the newest snapshot's. Costs are per machine
@@ -88,6 +93,18 @@ def normalize(payload, now: float) -> dict:
                 if period == "block" and _epoch(v.get("ends_at")):
                     entry["ends_at"] = _epoch(v.get("ends_at"))
                 out[period] = entry
+        months = cc.get("months")
+        if isinstance(months, dict):
+            kept = {}
+            for period, v in list(months.items())[:36]:
+                if not (isinstance(period, str) and re.fullmatch(r"20\d\d-(0[1-9]|1[0-2])", period) and isinstance(v, dict)):
+                    continue
+                usd, tokens = v.get("cost_usd"), v.get("tokens")
+                if isinstance(usd, (int, float)) and not isinstance(usd, bool) and 0 <= usd < 1e8:
+                    kept[period] = {"usd": round(float(usd), 2),
+                                    "tokens": tokens if isinstance(tokens, int) and 0 <= tokens < 10**14 else 0}
+            if kept:
+                snap["months"] = kept  # merged into the stored history by record()
         if out:
             out["at"] = int(now)
             snap["ccusage"] = out
@@ -113,7 +130,16 @@ def record(state_dir: Path, snap: dict) -> None:
         data = load(state_dir)
         # Merge per machine: the status line and ccusage sender each update their own fields.
         old = data.get(snap["source"])
-        data[snap["source"]] = {**old, **snap} if isinstance(old, dict) else snap
+        if not isinstance(old, dict):
+            old = {}
+        new = {**old, **snap}
+        if "months" in snap:  # history: a month's total only grows, even after its logs are deleted
+            months = dict(old.get("months") or {})
+            for period, v in snap["months"].items():
+                if v["usd"] >= months.get(period, {}).get("usd", -1):
+                    months[period] = v
+            new["months"] = dict(sorted(months.items())[-36:])
+        data[snap["source"]] = new
         if len(data) > MAX_SOURCES:  # drop the machines heard from longest ago
             for name in sorted(data, key=lambda s: data[s].get("at", 0))[: len(data) - MAX_SOURCES]:
                 del data[name]
@@ -178,7 +204,8 @@ def summary(state_dir: Path, now: datetime) -> dict | None:
 
         def fmt(v: tuple[float, int]) -> str:
             usd, tokens = v
-            tok = f"{tokens / 1e6:.1f}M" if tokens >= 1e6 else f"{tokens / 1e3:.0f}k"
+            tok = (f"{tokens / 1e9:.2f}B" if tokens >= 1e9 else f"{tokens / 1e6:.1f}M" if tokens >= 1e6
+                   else f"{tokens / 1e3:.0f}k")
             return f"${usd:,.2f} · {tok} tokens"
 
         costs = []
@@ -186,6 +213,14 @@ def summary(state_dir: Path, now: datetime) -> dict | None:
             v = total(period)
             if v:
                 costs.append({"label": label, "value": fmt(v)})
+        # Month and year from the stored history of every machine heard from (old ones included).
+        month, year = now.strftime("%Y-%m"), now.strftime("%Y-")
+        history = [s.get("months") or {} for s in load(state_dir).values() if isinstance(s, dict)]
+        for label, match in (("This month", lambda m: m == month), ("This year", lambda m: m.startswith(year))):
+            entries = [v for h in history for m, v in h.items() if match(m)]
+            if entries:
+                costs.append({"label": label, "value": fmt((sum(e["usd"] for e in entries),
+                                                            sum(e["tokens"] for e in entries)))})
         if costs:
             out["costs"] = costs
             out["cost_sources"] = len(cc)

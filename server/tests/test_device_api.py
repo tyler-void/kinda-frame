@@ -242,3 +242,21 @@ def test_board_lists_costs():
                                                     "costs": [{"label": "Today", "value": "$15.00 · 4.0M tokens"}]})
     out = boards.render_html("daily", {}, ctx)
     assert "Claude Code" in out and "$15.00 · 4.0M tokens" in out
+
+
+def test_month_and_year_come_from_stored_history(tmp_path):
+    def months(**m):
+        return {"source": "a", "ccusage": {"today": {"cost_usd": 1.0},
+                "months": {k.replace("_", "-")[1:]: {"cost_usd": v, "tokens": 1_500_000_000} for k, v in m.items()}}}
+    usage.record(tmp_path, usage.normalize(months(_2026_10=1557.1, _2026_11=2905.0, _2025_12=99.0), T - 600))
+    # Later the October logs are deleted (cleanupPeriodDays) and November is reported lower by mistake:
+    usage.record(tmp_path, usage.normalize(months(_2026_11=2900.0), T - 60))
+    usage.record(tmp_path, usage.normalize({"source": "b", "ccusage": {"months": {"2026-11": {"cost_usd": 26.33, "tokens": 79_000_000}}}}, T - 30))
+    rows = {c["label"]: c["value"] for c in usage.summary(tmp_path, NOW)["costs"]}
+    assert rows["This month"] == "$2,931.33 · 1.58B tokens"
+    assert rows["This year"] == "$4,488.43 · 3.08B tokens", "Oct kept, last year's Dec left out"
+
+
+@pytest.mark.parametrize("bad", [{"2026-13": {"cost_usd": 1}}, {"nov": {"cost_usd": 1}}, {"2026-11": {"cost_usd": "1"}}, {"2026-11": 5}])
+def test_bad_months_are_dropped(bad):
+    assert "months" not in usage.normalize({"source": "a", "ccusage": {"months": bad}}, T)
