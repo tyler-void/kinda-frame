@@ -78,6 +78,8 @@ class BoardContext:
     orient: str
     http: Callable[[str], bytes] | None = None  # injectable for tests
     usage: dict | None = None  # Claude Code usage summary (usage.summary), None = not shown
+    photo: tuple[int, int] | None = None  # (index, total) of a photo picked for the Today slot, None = none
+    panel: str | None = None  # Today slot chosen by the renderer: "agenda" | "photo" | "news" (None = board decides)
 
     def source(self, key: str, ttl: float, fetch: Callable[[], Any]) -> Section:
         return self.cache.get(key, ttl, fetch)

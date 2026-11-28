@@ -21,7 +21,9 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from . import config as config_mod
 from . import intaglio
 from .config import ALL_GENERATORS, CONTENT_MODES, Config, hhmm
+from . import news as news_mod
 from . import photo as photo_mod
+from .boards.daily.board import TODAY_PANELS
 from .imaging import grey16
 from .imaging.orient import ORIENTS
 from .render import NoContent, Renderer
@@ -86,6 +88,17 @@ def form_to_overrides(form: dict, cfg: Config) -> dict:
             raise config_mod.ConfigError(f"{key} must be between {lo} and {hi}")
         return round(v, 4)
 
+    panel = _one(form, "today_panel", cfg.boards.get("daily", {}).get("today_panel", "auto"))
+    if panel not in TODAY_PANELS:
+        raise config_mod.ConfigError(f"today_panel must be one of {', '.join(TODAY_PANELS)}")
+
+    feeds = [u.strip() for u in _one(form, "news_feeds").splitlines() if u.strip()]
+    for u in feeds:
+        if not u.startswith(("http://", "https://")):
+            raise config_mod.ConfigError("news feeds must be http(s) URLs, one per line")
+    if len(feeds) > 10:
+        raise config_mod.ConfigError("at most 10 news feeds")
+
     schedule = []
     i = 0
     while f"sched_from_{i}" in form:
@@ -110,6 +123,8 @@ def form_to_overrides(form: dict, cfg: Config) -> dict:
             "latitude": coord("latitude", -90, 90),
             "longitude": coord("longitude", -180, 180),
             "units": _one(form, "units", "metric"),
+            "today_panel": panel,
+            "news_feeds": feeds,
             "calendars": cals,
         }},
     }
@@ -147,6 +162,9 @@ def install(app: FastAPI, store: ConfigStore, renderer: Renderer, status: dict) 
             has_overrides=bool(store.overrides()),
             photos=photo_list(),
             max_upload_mb=photo_mod.MAX_UPLOAD // (1024 * 1024),
+            news_feeds="\n".join(daily.get("news_feeds") or news_mod.DEFAULT_FEEDS),
+            news_ai=news_mod.summarizer().enabled,
+            news_model=news_mod.MODEL,
             base_error=store.base_error,
         )
         return HTMLResponse(html, status_code=code, headers={"Cache-Control": "no-store"})

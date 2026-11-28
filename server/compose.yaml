@@ -26,6 +26,8 @@ services:
       - state:/state
     environment:
       KF_PUBLIC_KEY: ${KF_PUBLIC_KEY:-}  # empty = away mode off (port 8788 refuses everything)
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}  # news summaries (empty = trimmed feed headlines instead)
+      KF_NEWS_MODEL: ${KF_NEWS_MODEL:-gemini-flash-lite-latest}
     read_only: true
     tmpfs:
       - /tmp:size=256m

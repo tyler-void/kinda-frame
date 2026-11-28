@@ -5,6 +5,8 @@
     about three event rows: landscape keeps tomorrow's weather line but not its events. -#}
 {%- if landscape %}{% set today_max = 2 if usage else 4 %}{% set tomorrow_max = 0 if usage else 2 %}
 {%- else %}{% set today_max = 1 if usage else 3 %}{% set tomorrow_max = 0 %}{% endif -%}
+{#- Headlines: five fit everywhere except portrait with the usage block, where the column has ~2 rows. -#}
+{%- set news_max = 2 if (usage and not landscape) else 5 %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -41,6 +43,34 @@
   .ig-frame .ig-tomorrow > span { padding-bottom: 0.15em; margin-bottom: -0.15em; }
   /* - Landscape keeps ~87 px spare above the usage block: let the meters breathe there (portrait has ~10). */
   .ig-landscape .kf-meter + .kf-meter { margin-top: var(--plate-1); }
+  /* - Landscape's left half (~640 px) can't hold icon + 176 px temperature + facts: the facts column was
+       pushed into the figure (-3 px at "25°", -42 px at "-12°"). 144 px figure, tighter label column:
+       >= 38 px clearance even at "-12°". */
+  .ig-landscape .ig-now { column-gap: var(--plate-2); }
+  .ig-landscape .ig-now__fig { font-size: 144px; }
+  .ig-landscape .ig-fact { grid-template-columns: 104px auto; }  /* fits "FEELS" with room before the value */
+  /* - Usage block: room under its header and above the cost row; cost figures were 7 px apart. */
+  .ig-landscape .kf-usage > .ig-section-label { margin-bottom: var(--plate-1); }
+  .ig-landscape .kf-costs { margin-top: var(--plate-2); column-gap: var(--plate-2); }
+  .ig-landscape .kf-cost .plate-data { font-size: 28px; }
+  /* Today slot as a photo: a hairline-framed plate that takes the free height; the renderer pastes the
+     dithered photo into .kf-photo__img's exact box. */
+  .kf-photo { flex: 1 1 auto; min-height: 160px; display: flex; flex-direction: column; gap: var(--plate-1); margin: 0; }
+  .kf-photo__frame { flex: 1 1 auto; min-height: 0; position: relative; border: var(--stroke-hair) solid var(--ink); }
+  .kf-photo__img { position: absolute; inset: 0; background: #fff; }
+  .kf-photo__cap { color: var(--ink-muted); }
+  .kf-photo + .ig-section-label { margin-top: var(--plate-3); }  /* headings only space themselves after a heading */
+  /* Headlines in the Today slot: the Agenda's grammar (mono meta column, serif line, hairline rules).
+     One line per row, cut at a word by the server and ellipsis-guarded here. */
+  .kf-news { list-style: none; margin: 0; padding: 0; }
+  .kf-news__item { display: grid; grid-template-columns: 132px minmax(0, 1fr); column-gap: var(--plate-2); align-items: baseline;
+                   padding: 6px 0; border-bottom: var(--stroke-hair) solid var(--ink); }
+  .kf-news__item:last-child { border-bottom: 0; }
+  .kf-news__meta { color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
+  .kf-news__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 25px; line-height: 1.3;
+                   padding-bottom: 0.15em; margin-bottom: -0.15em; }
+  .kf-news + .ig-section-label, .kf-news ~ .ig-section-label { margin-top: var(--plate-3); }
+  .kf-news ~ .kf-usage { padding-top: 4px; }  /* the list's own rules separate it; portrait needs the 12 px */
 </style>
 </head>
 <body>
@@ -83,6 +113,23 @@
   {%- endif %}
 
     <section class="ig-agenda">
+    {%- if panel == "photo" %}
+      {#- An empty slot the renderer fills with the photo, dithered at exactly this box's size. #}
+      <figure class="kf-photo"><div class="kf-photo__frame"><div class="kf-photo__img" data-kf-photo></div></div><figcaption class="plate-caption kf-photo__cap">Fig. 2 — {{ photo_caption }}</figcaption></figure>
+    {%- elif panel == "news" %}
+      {#- Headlines (kindaframe/news.py): source · age in mono, the line in serif; one row each, hairline rules. #}
+      <h2 class="plate-label ig-section-label">Headlines{% if news.ok %}<span class="plate-meta kf-aside">as of {{ news.data.asof }}</span>{% endif %}</h2>
+      {%- if news.ok %}
+      <ol class="kf-news">
+        {%- for n in news.data["items"][:news_max] %}
+        <li class="kf-news__item"><span class="plate-meta kf-news__meta">{{ n.source }}{% if n.age %} · {{ n.age }}{% endif %}</span><span class="plate-body kf-news__text">{{ n.text }}</span></li>
+        {%- endfor %}
+      </ol>
+      {%- if news.data.failed %}<p class="plate-meta ig-more">{{ news.data.failed }} feed(s) unavailable</p>{% endif %}
+      {%- else %}
+      <div class="ig-unavailable"><div class="ig-unavailable__chip"><span class="plate-label">Headlines unavailable</span><span class="plate-meta ig-muted">{{ news.error }}</span></div></div>
+      {%- endif %}
+    {%- else %}
     {%- set today = calendar.data.today if calendar.ok else [] %}
     {%- set more = today|length - today_max %}
     {#- Portrait with usage has no row to spare: the overflow count rides on the section rule. #}
@@ -102,6 +149,7 @@
       {%- if calendar.data.failed %}<p class="plate-meta ig-more">{{ calendar.data.failed }} calendar(s) unavailable</p>{% endif %}
     {%- else %}
       <div class="ig-unavailable"><div class="ig-unavailable__chip"><span class="plate-label">Calendar unavailable</span><span class="plate-meta ig-muted">{{ calendar.error }}</span></div></div>
+    {%- endif %}
     {%- endif %}
 
     {%- if landscape and weather.ok %}{% set t = weather.data.tomorrow %}

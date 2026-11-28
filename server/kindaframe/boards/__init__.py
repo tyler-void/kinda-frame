@@ -41,4 +41,4 @@ def render_html(name: str, settings: dict, ctx: BoardContext) -> str:
     )
 
 
-__all__ = ["BOARDS", "BoardContext", "Section", "SourceCache", "render_html"]
+__all__ = ["BOARDS", "BoardContext", "Section", "SourceCache", "daily", "render_html"]

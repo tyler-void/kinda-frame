@@ -58,6 +58,7 @@ class Renderer:
         self._last: str | None = None
         self._rng = random.Random(secrets.randbits(64))
         self._alt = 0
+        self._today_alt = 0
 
     def reconfigure(self, cfg: Config) -> None:
         with self._lock:
@@ -67,6 +68,27 @@ class Renderer:
 
     def _local_now(self) -> datetime:
         return datetime.now(ZoneInfo(self.cfg.timezone))
+
+    def _today_panel(self, settings: dict):
+        """What the daily board's Today slot shows this frame: ("agenda" | "photo" | "news", picked photo).
+
+        auto = a photo when no calendar is set up, else the agenda; photo_news alternates on every
+        dashboard render. A photo choice with no photos falls back to news (photo_news) or the agenda.
+        """
+        choice = settings.get("today_panel", "auto")
+        if choice == "auto":
+            choice = "photo" if boards.daily.wants_photo(settings) else "agenda"
+        alternate = choice == "photo_news"
+        if alternate:
+            with self._lock:
+                choice = "photo" if self._today_alt % 2 == 0 else "news"
+                self._today_alt += 1
+        if choice != "photo":
+            return choice, None
+        try:
+            return "photo", photo.pick(self.cfg.photo, self.cfg.state_dir, self._rng)  # (path, index, total)
+        except photo.NoPhotos:
+            return ("news" if alternate else "agenda"), None
 
     def planned_mode(self) -> str | None:
         """The content mode a frame rendered *now* should have, or None when it isn't fixed (alternate)."""
@@ -137,11 +159,20 @@ class Renderer:
                 self._html = html.shared()
             tz = ZoneInfo(self.cfg.timezone)
             local_now = datetime.now(tz)
+            settings = self.cfg.boards.get(self.cfg.board, {})
+            panel, picked = (self._today_panel(settings) if self.cfg.board == "daily" else (None, None))
             ctx = boards.BoardContext(now=local_now, tz=tz, cache=self.sources, battery=self.battery,
                                       w=cw, h=ch, orient=orient,
-                                      usage=usage.summary(self.cfg.state_dir, local_now))
-            page = boards.render_html(self.cfg.board, self.cfg.boards.get(self.cfg.board, {}), ctx)
-            img = grey16.quantize(self._html.render(page, cw, ch), dither=False)  # crisp text: no dithering
+                                      usage=usage.summary(self.cfg.state_dir, local_now),
+                                      photo=(picked[1], picked[2]) if picked else None, panel=panel)
+            page = boards.render_html(self.cfg.board, settings, ctx)
+            shot, box = self._html.render_with_box(page, cw, ch, "[data-kf-photo]")
+            img = grey16.quantize(shot, dither=False)  # crisp text: no dithering
+            if picked and box:
+                # The page leaves an empty slot; the photo is fitted and dithered at exactly its size
+                # and pasted in, so it gets smooth greys while the text stays crisp.
+                x, y, bw, bh = box
+                img.paste(photo.render(picked[0], bw, bh, "crop"), (x, y))
             return Frame(grey16.to_png(to_buffer(img, orient)), "dashboard", self.cfg.board, None, now, w, h, orient)
 
         name = generator or self._next_generator()

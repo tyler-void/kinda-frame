@@ -142,6 +142,22 @@
             <option value="imperial" {{ "selected" if daily.units == "imperial" }}>°F</option>
           </select>
         </label>
+        <label class="ig-field"><span class="screen-label">Today section</span>
+          <select class="ig-input" name="today_panel">
+            {%- set tp = daily.today_panel or "auto" %}
+            <option value="auto" {{ "selected" if tp == "auto" }}>Automatic: a photo when no calendar</option>
+            <option value="agenda" {{ "selected" if tp == "agenda" }}>Today's agenda</option>
+            <option value="photo" {{ "selected" if tp == "photo" }}>A photo</option>
+            <option value="news" {{ "selected" if tp == "news" }}>News headlines</option>
+            <option value="photo_news" {{ "selected" if tp == "photo_news" }}>Alternate photo / news</option>
+          </select>
+        </label>
+      </div>
+      <div class="ig-group">
+        <label class="ig-field"><span class="screen-label">News feeds (RSS or Atom, one per line)</span>
+          <textarea class="ig-input screen-mono" name="news_feeds" rows="4" spellcheck="false">{{ news_feeds }}</textarea>
+        </label>
+        <p class="screen-hint ig-hint">Five headlines, newest first, mixed across feeds. AI summaries: {% if news_ai %}on ({{ news_model }}){% else %}off: set GEMINI_API_KEY in the server's .env; trimmed headlines meanwhile{% endif %}.</p>
       </div>
       <fieldset class="ig-group">
         <legend class="screen-label">Calendars</legend>

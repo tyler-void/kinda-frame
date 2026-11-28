@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 from ..base import BoardContext, Section
@@ -143,6 +143,41 @@ def agenda(events: list[dict], day: date, tz) -> list[dict]:
 
 
 # ----------------------------------------------------------------------------- board
+TODAY_PANELS = ("auto", "agenda", "photo", "news", "photo_news")
+
+
+def wants_photo(settings: dict) -> bool:
+    """Should the renderer pick a photo for the Today slot? "auto" = a photo when no calendar is set up."""
+    panel = settings.get("today_panel", "auto")
+    return panel == "photo" or (panel == "auto" and not settings.get("calendars"))
+
+
+def build_news(settings: dict, ctx: BoardContext) -> Section:
+    """Five mixed headlines with AI summaries where ready (see kindaframe/news.py)."""
+    from ... import news
+
+    urls = list(settings.get("news_feeds") or news.DEFAULT_FEEDS)
+    feeds, failed = [], 0
+    for url in urls:
+        key = "rss:" + hashlib.sha256(url.encode()).hexdigest()[:16]
+        sec = ctx.source(key, news.FEED_TTL, lambda u=url: news.parse_feed(ctx.get(u), u))
+        if sec.ok:
+            feeds.append(sec.data)
+        else:
+            failed += 1
+    items = news.mix(feeds)
+    if not items:
+        return Section(False, error="news unavailable" if urls else "no news feeds configured")
+    news.summarizer().apply(items)
+    now = ctx.now.astimezone(timezone.utc)
+    return Section(True, {
+        "items": [{"source": it.source, "age": news.age(it.published, now), "text": it.text} for it in items],
+        "asof": ctx.now.strftime("%H:%M"),
+        "failed": failed,
+        "ai": news.summarizer().enabled,
+    })
+
+
 def build(settings: dict, ctx: BoardContext) -> dict:
     now = ctx.now
     today = now.date()
@@ -188,7 +223,14 @@ def build(settings: dict, ctx: BoardContext) -> dict:
             "failed": failed,
         })
 
+    panel = ctx.panel or ("photo" if (ctx.photo and wants_photo(settings)) else "agenda")
+    if panel == "photo" and not ctx.photo:
+        panel = "agenda"
+    headlines = build_news(settings, ctx) if panel == "news" else None
     return {
+        "panel": panel,
+        "news": headlines,
+        "photo_caption": f"photo {ctx.photo[0] + 1} of {ctx.photo[1]}" if ctx.photo else "",
         "date": {
             "weekday": now.strftime("%A"), "day": now.day, "month": now.strftime("%B"),
             "year": now.year, "week": now.isocalendar().week,
