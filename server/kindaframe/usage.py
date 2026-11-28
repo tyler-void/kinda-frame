@@ -169,26 +169,27 @@ def summary(state_dir: Path, now: datetime) -> dict | None:
     out: dict = {"updated": _ago(t - snaps[0]["at"]), "source": snaps[0]["source"]}
     # Limits and context come from status lines: newest status line first, not newest push of any kind.
     sl = sorted((s for s in snaps if t - s.get("sl_at", 0) < STALE_S), key=lambda s: s["sl_at"], reverse=True)
-    for window, label in (("five_hour", "5-hour limit"), ("seven_day", "Weekly limit")):
+    for window, label, short in (("five_hour", "5-hour limit", "5-hour"), ("seven_day", "Weekly limit", "Week")):
         s = next((s for s in sl if window in s), None)
         if not s:
             continue
         w = s[window]
         reset = w.get("resets_at")
         if reset is not None and reset <= t:
-            out[window] = {"label": label, "pct": None, "reset": "reset since last update"}
+            out[window] = {"label": label, "short": short, "pct": None, "reset": "reset since last update"}
             continue
         when = None
         if reset is not None:
             r = datetime.fromtimestamp(reset, now.tzinfo)
             when = r.strftime("%H:%M") if r.date() == now.date() else r.strftime("%a %H:%M")
-        out[window] = {"label": label, "pct": w["pct"], "reset": f"resets {when}" if when else ""}
+        out[window] = {"label": label, "short": short, "pct": w["pct"], "reset": f"resets {when}" if when else ""}
     latest = sl[0] if sl else {}
     if "context" in latest:
         c = latest["context"]
-        size = f" of {c['size'] // 1000}k" if c.get("size") else ""
-        out["context"] = {"label": "Context", "pct": c["pct"],
-                          "reset": f"{latest.get('model', 'session')}{size}"}
+        n = c.get("size")
+        size = (f" of {n / 1e6:g}M" if n >= 10**6 else f" of {n // 1000}k") if n else ""
+        out["context"] = {"label": "Context", "short": "Context", "pct": c["pct"],
+                          "reset": f"{latest.get('model', 'session')}{size.replace(' of ', ' · ')}"}
     if "session_usd" in latest:
         out["session_usd"] = latest["session_usd"]
     # Costs: add up each machine's latest ccusage numbers (their logs don't overlap).
@@ -202,25 +203,26 @@ def summary(state_dir: Path, now: datetime) -> dict | None:
                 return None
             return sum(e["usd"] for e in entries), sum(e.get("tokens", 0) for e in entries)
 
-        def fmt(v: tuple[float, int]) -> str:
+        def fmt(label: str, short: str, v: tuple[float, int]) -> dict:
             usd, tokens = v
             tok = (f"{tokens / 1e9:.2f}B" if tokens >= 1e9 else f"{tokens / 1e6:.1f}M" if tokens >= 1e6
                    else f"{tokens / 1e3:.0f}k")
-            return f"${usd:,.2f} · {tok} tokens"
+            return {"label": label, "short": short, "usd": f"${usd:,.2f}", "dollars": f"${usd:,.0f}", "tokens": tok,
+                    "value": f"${usd:,.2f} · {tok} tokens"}
 
         costs = []
-        for period, label in (("block", "This 5 h"), ("today", "Today"), ("week", "This week")):
+        for period, label, short in (("block", "This 5 h", "5 h"), ("today", "Today", "Today"), ("week", "This week", "Week")):
             v = total(period)
             if v:
-                costs.append({"label": label, "value": fmt(v)})
+                costs.append(fmt(label, short, v))
         # Month and year from the stored history of every machine heard from (old ones included).
         month, year = now.strftime("%Y-%m"), now.strftime("%Y-")
         history = [s.get("months") or {} for s in load(state_dir).values() if isinstance(s, dict)]
-        for label, match in (("This month", lambda m: m == month), ("This year", lambda m: m.startswith(year))):
+        for label, short, match in (("This month", "Month", lambda m: m == month),
+                                    ("This year", "Year", lambda m: m.startswith(year))):
             entries = [v for h in history for m, v in h.items() if match(m)]
             if entries:
-                costs.append({"label": label, "value": fmt((sum(e["usd"] for e in entries),
-                                                            sum(e["tokens"] for e in entries)))})
+                costs.append(fmt(label, short, (sum(e["usd"] for e in entries), sum(e["tokens"] for e in entries))))
         if costs:
             out["costs"] = costs
             out["cost_sources"] = len(cc)

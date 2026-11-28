@@ -2,7 +2,7 @@
 
 ![The four generators, two seeds each](img/art-generators.png)
 
-`mode = "art"` makes the server render a **new piece for every sleep**. The pieces are computed from maths and physics rather than drawn, and laid out like a print: art on white paper, plus a small caption with the title, the parameters and `generator · seed`.
+`mode = "art"` makes the server render a **new piece for every sleep**. The pieces are computed from maths and physics rather than drawn, and laid out like a print: an Intaglio figure plate (the design system's FigurePlate) with the art, a caption with the title and the parameters, the tag `Pl. <day of year> · generator · seed` and the seal.
 
 ## Where the idea comes from
 
@@ -76,14 +76,14 @@ Either of two pen-plotter classics, 50/50:
 
 ## Portrait and landscape
 
-With *Frame orientation* set to landscape in the plugin, the server renders on a 1448×1072 canvas and turns it into the buffer (`imaging/orient.py`). Margins and type scale by the short side, so both orientations look alike. `attractor` and `orbits` turn their point cloud so its long axis runs along the frame's long side (`align` in `art/base.py`).
+With *Frame orientation* set to landscape in the plugin, the server renders on a 1448×1072 canvas and turns it into the buffer (`imaging/orient.py`). The plate's image box is 940×1202 in portrait and 1316×826 in landscape (`figure.image_box`). `attractor` and `orbits` turn their point cloud so its long axis runs along the frame's long side (`align` in `art/base.py`).
 
 ## Shared pipeline (`art/base.py`)
 
 1. **Accumulate:** point clouds become per-pixel counts with `np.bincount`, about 10× faster than `np.add.at`.
 2. **Tone-map:** `paper = 1 − 0.97·(log1p(d) / max)^γ`, with γ between 0.42 and 0.5. Empty pixels stay pure white.
-3. **Compose:** margins of `w/24`, the art area, then a caption: a short rule, the title, the parameters, and `generator · seed` aligned right.
-4. **Quantize:** the art is dithered (Floyd–Steinberg) to the 16 device greys. The caption is drawn afterwards and snapped *without* dithering, so the text stays crisp. Every pixel ends up in `{0, 17, …, 255}`; the tests check this.
+3. **Dither:** the art is dithered (Floyd–Steinberg) to the 16 device greys at exactly the image box size (`art.dithered`).
+4. **Plate:** the dithered image goes 1:1 into the HTML figure plate (`figure.py`, `boards/_shared/intaglio/figure.html`); the shared Chromium adds the plate mark, caption, tag and seal in Literata and IBM Plex Mono, and the result is quantized *without* dithering, so the text stays crisp and the art's pixels pass through unchanged. Every pixel ends up in `{0, 17, …, 255}`; the tests check this. If the browser fails, the older Pillow layout (`art.compose`) makes the frame instead.
 
 ## Using it
 

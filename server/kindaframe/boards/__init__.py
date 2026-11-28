@@ -7,6 +7,9 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
+from markupsafe import Markup
+
+from .. import intaglio
 
 from .base import BoardContext, Section, SourceCache
 from .daily import board as daily
@@ -32,7 +35,9 @@ def render_html(name: str, settings: dict, ctx: BoardContext) -> str:
         battery=ctx.battery,
         rendered=ctx.now.strftime("%a %H:%M"),
         landscape=landscape,
-        max_events=6 if landscape else 8,
+        w=ctx.w, h=ctx.h,
+        plate=ctx.now.timetuple().tm_yday,  # Intaglio: the plate number is the day of the year
+        intaglio_css=Markup(intaglio.css()),
     )
 
 

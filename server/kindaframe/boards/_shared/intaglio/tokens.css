@@ -1,0 +1,194 @@
+/* Intaglio — generated from tokens.json */
+:root, [data-theme="eink"] {
+  --paper: #ffffff;
+  --paper-raised: #ffffff;
+  --ink: #000000;
+  --ink-muted: #444444;
+  --on-ink: #ffffff;
+  --line: #000000;
+  --line-soft: #000000;
+  --seal: #000000;
+  --on-seal: #ffffff;
+  --alert: #000000;
+  --focus: #000000;
+  --level-00: #000000;
+  --level-01: #111111;
+  --level-02: #222222;
+  --level-03: #333333;
+  --level-04: #444444;
+  --level-05: #555555;
+  --level-06: #666666;
+  --level-07: #777777;
+  --level-08: #888888;
+  --level-09: #999999;
+  --level-10: #aaaaaa;
+  --level-11: #bbbbbb;
+  --level-12: #cccccc;
+  --level-13: #dddddd;
+  --level-14: #eeeeee;
+  --level-15: #ffffff;
+}
+[data-theme="paper"] {
+  --paper: #f4f1ea;
+  --paper-raised: #fbfaf6;
+  --ink: #1a1915;
+  --ink-muted: #57534a;
+  --on-ink: #fbfaf6;
+  --line: #8a8478;
+  --line-soft: #d9d3c7;
+  --seal: #9b2c1d;
+  --on-seal: #fbf6ee;
+  --alert: #7d1d12;
+  --focus: #1a1915;
+}
+[data-theme="night"] {
+  --paper: #161512;
+  --paper-raised: #201e1a;
+  --ink: #ece6da;
+  --ink-muted: #aaa396;
+  --on-ink: #161512;
+  --line: #7d766b;
+  --line-soft: #38352f;
+  --seal: #e0644c;
+  --on-seal: #1c0e0a;
+  --alert: #f0a08c;
+  --focus: #ece6da;
+}
+:root {
+  --plate-1: 8px;
+  --plate-2: 16px;
+  --plate-3: 24px;
+  --plate-4: 32px;
+  --plate-5: 48px;
+  --plate-6: 64px;
+  --plate-7: 96px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --radius-0: 0;
+  --radius-control: 3px;
+  --radius-plate: 6px;
+  --stroke-hair: 1px;
+  --stroke-fine: 2px;
+  --stroke-rule: 4px;
+  --stroke-heavy: 8px;
+  --icon-figure: 160px;
+  --icon-strip: 64px;
+  --icon-inline: 48px;
+  --seal-size: 64px;
+  --font-serif: "Literata", Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+.plate-figure {
+  font-family: var(--font-serif);
+  font-size: 176px;
+  line-height: 0.9;
+  font-weight: 560;
+  letter-spacing: -0.03em;
+  font-variation-settings: 'opsz' 42;
+}
+.plate-display {
+  font-family: var(--font-serif);
+  font-size: 112px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variation-settings: 'opsz' 27;
+}
+.plate-title {
+  font-family: var(--font-serif);
+  font-size: 56px;
+  line-height: 1.15;
+  font-weight: 420;
+  font-variation-settings: 'opsz' 13;
+}
+.plate-body {
+  font-family: var(--font-serif);
+  font-size: 36px;
+  line-height: 1.32;
+  font-weight: 460;
+  font-variation-settings: 'opsz' 9;
+}
+.plate-body-strong {
+  font-family: var(--font-serif);
+  font-size: 36px;
+  line-height: 1.32;
+  font-weight: 640;
+  font-variation-settings: 'opsz' 9;
+}
+.plate-caption {
+  font-family: var(--font-serif);
+  font-size: 30px;
+  line-height: 1.3;
+  font-weight: 440;
+  font-style: italic;
+  font-variation-settings: 'opsz' 7;
+}
+.plate-data {
+  font-family: var(--font-mono);
+  font-size: 32px;
+  line-height: 1.25;
+  font-weight: 500;
+}
+.plate-label {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+.plate-meta {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  line-height: 1.35;
+  font-weight: 400;
+}
+.screen-display {
+  font-family: var(--font-serif);
+  font-size: 34px;
+  line-height: 1.1;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+}
+.screen-heading {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.screen-body {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.5;
+  font-weight: 400;
+}
+.screen-hint {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 400;
+  font-style: italic;
+}
+.screen-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+.screen-mono {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+.screen-button {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 640;
+}

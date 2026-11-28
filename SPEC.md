@@ -37,6 +37,15 @@
   - `tools/push-ccusage.py` plus `tools/systemd/` timer (every 5 min) send ccusage totals (today, week, current 5-hour block, each month of this year) read from the local session logs at API list prices; ccusage telemetry is off. Costs from several machines are added up. The server keeps each machine's month totals (highest seen), so month and year survive Claude Code deleting old logs.
   - Both read `~/.config/kinda-frame/push.conf` (`url=`, `key=`, mode 600) and sign like the Kindle.
 
+## 2c. Intaglio design system (2026-11-28)
+
+Every frame and the settings page use Intaglio, the kinda-frame design system (a Design System artifact; its README is the brand book). Its files live unchanged in `server/kindaframe/boards/_shared/intaglio/`: `tokens.css` (without `@font-face`), `bundle.css`, the fonts (Literata, IBM Plex Mono; OFL, `licenses/`) and the weather icons (`icons.html`, generated from its WeatherIcons component).
+
+- **Daily board:** the Plate (head `Pl. <day of year>` / `Week n · daily`, plate mark, colophon, seal) around DateBlock, WeatherNow, HourlyStrip, Agenda and Unavailable. The Claude Code block uses the same parts: stippled gauges, a cost table. Event rows are budgeted in the template (fewer when the usage block is shown), not cut by overflow.
+- **Art and photos:** the FigurePlate. The image is dithered at exactly the image box (940×1202 / 1316×826 on a PW4) and placed 1:1; Chromium adds the caption, tag and seal. If the browser fails, the Pillow layout is the fallback. Photos never show a file name (`Pl. n · photo 3/42`).
+- **Fonts on frames** are inlined as `data:` URIs (`intaglio.py`), because the renderer blocks every other request. The settings page loads them from `/ig/…` (an exact whitelist, LAN only).
+- **Settings page:** the Web components (masthead with seal, numbered cards, option rows, fields, notes, previews), paper theme, night when the device prefers dark.
+
 ## 3. Device & environment
 
 ### Known

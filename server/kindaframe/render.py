@@ -8,6 +8,7 @@ bypass the cache.
 
 from __future__ import annotations
 
+import logging
 import random
 import secrets
 import threading
@@ -19,11 +20,12 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 
-from . import art, boards, photo, usage
-from .art.base import art_area
+from . import art, boards, figure, photo, usage
 from .config import Config
 from .imaging import grey16
 from .imaging.orient import ORIENTS, canvas_size, to_buffer
+
+log = logging.getLogger(__name__)
 
 
 class NoContent(RuntimeError):
@@ -118,8 +120,15 @@ class Renderer:
                 path, i, total = photo.pick(self.cfg.photo, self.cfg.state_dir, self._rng)
             except photo.NoPhotos as e:
                 raise NoContent(str(e)) from e
-            img = to_buffer(photo.render(path, cw, ch, self.cfg.photo.fit), orient)
-            return Frame(grey16.to_png(img), "photo", f"photo {i + 1}/{total}", None, now, w, h, orient)
+            source = f"photo {i + 1}/{total}"
+            try:  # Intaglio plate: never the file name on the frame
+                iw, ih = figure.image_box(cw, ch)
+                img = self._figure(photo.render(path, iw, ih, self.cfg.photo.fit), cw, ch, "Photograph",
+                                   "fill screen" if self.cfg.photo.fit == "crop" else "whole photo", source)
+            except Exception as e:  # noqa: BLE001 - the plain full-screen photo still makes a frame
+                log.warning("photo plate failed, plain photo instead: %s", e)
+                img = photo.render(path, cw, ch, self.cfg.photo.fit)
+            return Frame(grey16.to_png(to_buffer(img, orient)), "photo", source, None, now, w, h, orient)
 
         if mode == "dashboard":
             from . import html
@@ -139,10 +148,24 @@ class Renderer:
         if name not in art.GENERATORS:
             raise KeyError(name)
         seed = secrets.randbits(31) if seed is None else seed
-        aw, ah = art_area(cw, ch)
+        aw, ah = figure.image_box(cw, ch)
         piece = art.GENERATORS[name](np.random.default_rng(seed), aw, ah)
-        img = to_buffer(art.compose(piece, cw, ch, seed, name), orient)
-        return Frame(grey16.to_png(img), "art", name, seed, now, w, h, orient)
+        try:
+            img = self._figure(art.dithered(piece, aw, ah), cw, ch, piece.title, piece.params, f"{name} · seed {seed}")
+        except Exception as e:  # noqa: BLE001 - the Pillow layout needs no browser
+            log.warning("art plate failed, Pillow layout instead: %s", e)
+            img = art.compose(piece, cw, ch, seed, name)
+        return Frame(grey16.to_png(to_buffer(img, orient)), "art", name, seed, now, w, h, orient)
+
+    def _figure(self, image, cw: int, ch: int, title: str, params: str, tag: str):
+        """An Intaglio figure plate around an already-dithered image (rendered by the shared browser)."""
+        from . import html
+
+        if self._html is None:
+            self._html = html.shared()
+        plate = datetime.now(ZoneInfo(self.cfg.timezone)).timetuple().tm_yday
+        page = figure.page(image, cw, ch, title, params, f"Pl. {plate} · {tag}")
+        return grey16.quantize(self._html.render(page, cw, ch), dither=False)
 
 
 class FrameCache:

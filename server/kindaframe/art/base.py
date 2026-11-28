@@ -115,6 +115,15 @@ def compose(piece: Piece, w: int, h: int, seed: int, name: str) -> Image.Image:
     return grey16.quantize(img, dither=False)
 
 
+def dithered(piece: Piece, w: int, h: int) -> Image.Image:
+    """The piece alone, at w x h, dithered to the 16 levels (for the Intaglio figure plate)."""
+    art = piece.paper
+    if art.shape != (h, w):
+        art = np.asarray(grey16.from_float(art).resize((w, h), Image.Resampling.LANCZOS),
+                         dtype=np.float64) / 255.0
+    return grey16.quantize(grey16.from_float(art), dither=True)
+
+
 def art_area(w: int, h: int) -> tuple[int, int]:
     """The (width, height) generators should render at for a w x h screen (matches compose)."""
     s = min(w, h)

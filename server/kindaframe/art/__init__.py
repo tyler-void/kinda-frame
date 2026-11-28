@@ -11,7 +11,7 @@ given seed. See docs/art.md for what each one draws and the maths behind it.
 from __future__ import annotations
 
 from . import attractor, chladni, flowfield, orbits
-from .base import Piece, compose
+from .base import Piece, compose, dithered
 
 GENERATORS = {
     "chladni": chladni.render,

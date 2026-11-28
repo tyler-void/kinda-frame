@@ -1,0 +1,29 @@
+{#- Intaglio FigurePlate: an art or photo plate. The image arrives quantized to the 16 levels at
+    exactly the image box size and is placed 1:1 (never scaled: scaling turns dither into greys). -#}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+{{ intaglio_css }}
+  html, body { margin: 0; background: #fff; }
+  .kf-art { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
+  .kf-art img { display: block; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<div class="ig-frame {{ 'ig-landscape' if landscape else 'ig-portrait' }}" data-theme="eink" style="width: {{ w }}px; height: {{ h }}px">
+<div class="ig-plate ig-plate--bare">
+  <figure class="ig-figure">
+    <div class="kf-art"><img src="data:image/png;base64,{{ image_b64 }}" width="{{ iw }}" height="{{ ih }}" alt=""></div>
+    <figcaption class="ig-caption">
+      <span class="plate-caption ig-caption__title">{{ title }}</span>
+      <span class="plate-meta ig-caption__params">{{ params }}</span>
+      <span class="plate-meta ig-caption__tag">{{ tag }}</span>
+      <div class="ig-seal" aria-label="seal">kf</div>
+    </figcaption>
+  </figure>
+</div>
+</div>
+</body>
+</html>

@@ -45,7 +45,7 @@ def test_night_icons_render():
     raw["current"].update(weather_code=1, is_day=0)
     html = boards.render_html("daily", SETTINGS, ctx(lambda u: json.dumps(raw).encode()
                                                      if u.startswith(daily.OPEN_METEO) else b"BEGIN:VCALENDAR\nEND:VCALENDAR\n"))
-    assert "a20 20 0 1 0 12 30" in html  # the crescent path
+    assert 'aria-label="Clear night"' in html  # Intaglio's night figure (moon), not the day one
 
 
 # ------------------------------------------------------------------ uploads

@@ -1,153 +1,136 @@
-{%- from "_shared/icons.html" import icon -%}
+{#- The daily board as an Intaglio plate (design system: Plate, DateBlock, WeatherNow, HourlyStrip,
+    Agenda, Unavailable, Seal). Rendered at 1 CSS px = 1 device px, quantized without dither. -#}
+{%- from "_shared/intaglio/icons.html" import ig_icon -%}
+{%- if landscape %}{% set today_max = 3 if usage else 4 %}{% set tomorrow_max = 0 if usage else 2 %}
+{%- else %}{% set today_max = 1 if usage else 3 %}{% set tomorrow_max = 0 %}{% endif -%}
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <style>
-  /* E-ink: white paper, black ink, one mid grey (#555 -> level 5) for secondary text. */
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100vw; height: 100vh; background: #fff; color: #000; overflow: hidden; }
-  body { font-family: "DejaVu Sans", "Liberation Sans", sans-serif; font-size: 2.3vmin; line-height: 1.25; }
-  .muted { color: #555; }
-  .board { display: grid; width: 100%; height: 100%; padding: 4.5vmin; gap: 3.2vmin; }
-  .portrait .board { grid-template-rows: auto auto 1fr auto; grid-template-areas: "date" "weather" "agenda" "foot"; }
-  .landscape .board { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto;
-                      grid-template-areas: "date agenda" "weather agenda" "foot foot"; column-gap: 5vmin; }
-  .date { grid-area: date; border-bottom: 0.45vmin solid #000; padding-bottom: 2.2vmin; }
-  .weekday { font-size: 9vmin; font-weight: bold; letter-spacing: -0.02em; line-height: 1; }
-  .dmy { font-size: 4.2vmin; margin-top: 1.2vmin; }
-  .meta { font-size: 2.2vmin; margin-top: 0.8vmin; }
-
-  .weather { grid-area: weather; }
-  .now { display: flex; align-items: center; gap: 3vmin; }
-  .icon { width: 15vmin; height: 15vmin; flex: none; }
-  .temp { font-size: 12vmin; font-weight: bold; line-height: 1; letter-spacing: -0.03em; }
-  .cond { font-size: 3.2vmin; }
-  .facts { display: flex; flex-wrap: wrap; gap: 0.6vmin 3.5vmin; margin-top: 2vmin; font-size: 2.4vmin; }
-  .facts b { font-weight: bold; }
-  .hours { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 2.6vmin;
-           border-top: 0.25vmin solid #000; border-bottom: 0.25vmin solid #000; padding: 1.4vmin 0; text-align: center; }
-  .hours .icon-s { width: 6.5vmin; height: 6.5vmin; display: block; margin: 0.4vmin auto; }
-  .hours .t { font-size: 2.6vmin; font-weight: bold; }
-  .hours .r, .hours .h { font-size: 1.9vmin; }
-  .tomorrow { margin-top: 1.8vmin; font-size: 2.4vmin; display: flex; align-items: center; gap: 1.4vmin; }
-  .tomorrow .icon-s { width: 4.6vmin; height: 4.6vmin; }
-
-  .agenda { grid-area: agenda; overflow: hidden; display: flex; flex-direction: column; }
-
-  .usage { margin-top: auto; padding-top: 2.6vmin; }
-  .meter { display: grid; grid-template-columns: 1fr auto; row-gap: 0.6vmin; margin-bottom: 1.6vmin; font-size: 2.3vmin; }
-  .meter .pct { font-weight: bold; }
-  .meter .sub { grid-column: 1 / -1; font-size: 1.9vmin; }
-  .bar { grid-column: 1 / -1; height: 1.6vmin; border: 0.25vmin solid #000; }
-  .bar i { display: block; height: 100%; background: #000; }
-  .cost { display: flex; justify-content: space-between; font-size: 2.3vmin; padding: 0.5vmin 0;
-          border-top: 0.15vmin solid #555; }
-  .cost:last-of-type { margin-bottom: 1.2vmin; }
-  h2 { font-size: 2.4vmin; text-transform: uppercase; letter-spacing: 0.12em; border-bottom: 0.25vmin solid #000;
-       padding-bottom: 0.8vmin; margin-bottom: 1.2vmin; }
-  h2.next { margin-top: 2.6vmin; }
-  ul { list-style: none; }
-  li { display: grid; grid-template-columns: 15vmin 1fr; gap: 2vmin; padding: 0.9vmin 0; border-bottom: 0.15vmin solid #555; }
-  li:last-child { border-bottom: none; }
-  .when { font-weight: bold; white-space: nowrap; }
-  .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .where { font-size: 1.9vmin; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .na { font-size: 2.4vmin; padding: 1vmin 0; }
-  .na b { font-weight: bold; }
-
-  footer { grid-area: foot; display: flex; justify-content: space-between; font-size: 1.9vmin;
-           border-top: 0.25vmin solid #000; padding-top: 1.2vmin; }
+{{ intaglio_css }}
+  html, body { margin: 0; background: #fff; }
+  /* Usage block: gauges and cost rows, in the plate's own terms (stipple bars like the rain strip,
+     leaders between label and figure). */
+  .kf-usage { display: flex; flex-direction: column; margin-top: auto; padding-top: var(--plate-2); }
+  .kf-aside { order: 1; color: var(--ink-muted); letter-spacing: 0; text-transform: none; font-weight: 400; }
+  .kf-meter { display: grid; grid-template-columns: 136px minmax(0, 1fr) 88px 228px; column-gap: var(--plate-2);
+              align-items: center; height: 42px; }
+  .kf-meter__label, .kf-meter__sub { color: var(--ink-muted); }
+  .kf-meter__pct { text-align: right; }
+  .kf-meter__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kf-gauge { position: relative; height: 26px; border: var(--stroke-fine) solid var(--ink); }
+  .kf-gauge > .ig-tex { position: absolute; top: 0; bottom: 0; left: 0; }
+  .kf-costs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: var(--plate-1);
+              border-top: var(--stroke-hair) solid var(--ink); padding-top: var(--plate-1); }
+  .kf-cost { display: flex; flex-direction: column; gap: 2px; }
+  .kf-cost__label { color: var(--ink-muted); }
+  .ig-tomorrow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
-<body class="{{ 'landscape' if landscape else 'portrait' }}">
-<main class="board">
+<body>
+<div class="ig-frame {{ 'ig-landscape' if landscape else 'ig-portrait' }}" data-theme="eink" style="width: {{ w }}px; height: {{ h }}px">
+<div class="ig-plate">
+  <header class="ig-plate__head">
+    <span class="plate-label">Pl. {{ plate }}</span><span class="plate-label">Week {{ date.week }} · {{ board }}</span>
+  </header>
 
-  <section class="date">
-    <div class="weekday">{{ date.weekday }}</div>
-    <div class="dmy">{{ date.day }} {{ date.month }} {{ date.year }}</div>
-    <div class="meta muted">Week {{ date.week }}{% if location %} · {{ location }}{% endif %}</div>
-  </section>
+  <div class="ig-plate__body"><div class="ig-daily">
 
-  <section class="weather">
+    <section class="ig-date">
+      <h1 class="plate-display">{{ date.weekday }}</h1>
+      <p class="plate-title ig-date__full">{{ date.day }} {{ date.month }} {{ date.year }}</p>
+    </section>
+
   {%- if weather.ok %}{% set w = weather.data %}
-    <div class="now">
-      {{ icon(w.now.icon) }}
-      <div>
-        <div class="temp">{{ w.now.temp }}{{ units }}</div>
-        <div class="cond">{{ w.now.label }} <span class="muted">· feels {{ w.now.feels }}°</span></div>
+    <section class="ig-now">
+      {{ ig_icon(w.now.icon, "figure") }}
+      <span class="plate-figure ig-now__fig">{{ w.now.temp }}°</span>
+      <span class="plate-caption ig-now__cap">Fig. 1 — {{ w.now.label }}{% if weather.stale %}<span class="plate-meta ig-muted"> · from cache: refresh failed</span>{% endif %}</span>
+      <div class="ig-facts">
+        <div class="ig-fact"><span class="plate-label ig-fact__label">High</span><span class="plate-data">{{ w.today.hi }}°</span></div>
+        <div class="ig-fact"><span class="plate-label ig-fact__label">Low</span><span class="plate-data">{{ w.today.lo }}°</span></div>
+        <div class="ig-fact"><span class="plate-label ig-fact__label">Feels</span><span class="plate-data">{{ w.now.feels }}°</span></div>
+        <div class="ig-fact"><span class="plate-label ig-fact__label">Rain</span><span class="plate-data">{{ w.today.rain }}%</span></div>
       </div>
-    </div>
-    <div class="facts">
-      <span>High <b>{{ w.today.hi }}°</b> · Low <b>{{ w.today.lo }}°</b></span>
-      <span>Rain <b>{{ w.today.rain }}%</b></span>
-      <span class="muted">Sunrise {{ w.today.sunrise }} · Sunset {{ w.today.sunset }}</span>
-    </div>
+    </section>
     {%- if w.hours %}
-    <div class="hours">
+    <section class="ig-hours">
       {%- for hr in w.hours %}
-      <div><div class="h muted">{{ hr.time }}</div>{{ icon(hr.icon, "icon-s") }}<div class="t">{{ hr.temp }}°</div><div class="r muted">{{ hr.rain }}%</div></div>
+      <div class="ig-hour"><span class="plate-meta ig-hour__time">{{ hr.time }}</span>{{ ig_icon(hr.icon) }}<span class="plate-data">{{ hr.temp }}°</span><div class="ig-bar"><i class="ig-bar__fill" style="--p: {{ hr.rain }}"></i></div><span class="plate-meta ig-hour__rain">{{ hr.rain }}%</span></div>
       {%- endfor %}
-    </div>
+    </section>
     {%- endif %}
-    <div class="tomorrow">{{ icon(w.tomorrow.icon, "icon-s") }}<span><b>{{ date.tomorrow }}</b> · {{ w.tomorrow.label }} · {{ w.tomorrow.lo }}–{{ w.tomorrow.hi }}° · rain {{ w.tomorrow.rain }}%</span></div>
-    {%- if weather.stale %}<p class="na muted">Weather from cache: refresh failed</p>{% endif %}
   {%- else %}
-    <p class="na"><b>Weather unavailable</b> <span class="muted">· {{ weather.error }}</span></p>
+    <section class="ig-now" style="display: block">
+      <div class="ig-unavailable"><div class="ig-unavailable__chip"><span class="plate-label">Weather unavailable</span><span class="plate-meta ig-muted">{{ weather.error }}</span></div></div>
+    </section>
   {%- endif %}
-  </section>
 
-  <section class="agenda">
-    <h2>Today</h2>
-  {%- if calendar.ok %}
-    {%- set today = calendar.data.today %}
-    {%- if today %}
-    <ul>
-      {%- for e in today[:max_events] %}
-      <li><span class="when">{{ e.when }}</span><span><div class="title">{{ e.title }}</div>{% if e.location %}<div class="where muted">{{ e.location }}</div>{% endif %}</span></li>
-      {%- endfor %}
-    </ul>
-    {%- if today|length > max_events %}<p class="na muted">+ {{ today|length - max_events }} more</p>{% endif %}
+    <section class="ig-agenda">
+    {%- set today = calendar.data.today if calendar.ok else [] %}
+    {%- set more = today|length - today_max %}
+    {#- Portrait with usage has no row to spare: the overflow count rides on the section rule. #}
+    {%- set more_aside = usage and not landscape and more > 0 %}
+      <h2 class="plate-label ig-section-label">Today{% if more_aside %}<span class="plate-meta kf-aside">+ {{ more }} more</span>{% endif %}</h2>
+    {%- if calendar.ok %}
+      {%- if today %}
+      <ul class="ig-events">
+        {%- for e in today[:today_max] %}
+        <li class="ig-event"><span class="plate-data ig-event__when">{{ e.when }}</span><div><div class="plate-body ig-event__title">{{ e.title }}</div>{% if e.location %}<div class="plate-caption ig-event__where">{{ e.location }}</div>{% endif %}</div></li>
+        {%- endfor %}
+      </ul>
+      {%- if more > 0 and not more_aside %}<p class="plate-meta ig-more">+ {{ more }} more</p>{% endif %}
+      {%- else %}
+      <p class="plate-caption ig-empty">Nothing scheduled.</p>
+      {%- endif %}
+      {%- if calendar.data.failed %}<p class="plate-meta ig-more">{{ calendar.data.failed }} calendar(s) unavailable</p>{% endif %}
     {%- else %}
-    <p class="na muted">Nothing scheduled.</p>
+      <div class="ig-unavailable"><div class="ig-unavailable__chip"><span class="plate-label">Calendar unavailable</span><span class="plate-meta ig-muted">{{ calendar.error }}</span></div></div>
     {%- endif %}
-    {%- if calendar.data.tomorrow %}
-    <h2 class="next">{{ date.tomorrow }}</h2>
-    <ul>
-      {%- for e in calendar.data.tomorrow %}
-      <li><span class="when">{{ e.when }}</span><span class="title">{{ e.title }}</span></li>
-      {%- endfor %}
-    </ul>
+
+    {%- if landscape and weather.ok %}{% set t = weather.data.tomorrow %}
+      <h2 class="plate-label ig-section-label">{{ date.tomorrow }}</h2>
+      <p class="ig-tomorrow plate-body">{{ ig_icon(t.icon) }}<span>{{ t.label }} · {{ t.lo }}–{{ t.hi }}° · rain {{ t.rain }}%</span></p>
+      {%- if calendar.ok and tomorrow_max and calendar.data.tomorrow %}
+      <ul class="ig-events">
+        {%- for e in calendar.data.tomorrow[:tomorrow_max] %}
+        <li class="ig-event"><span class="plate-data ig-event__when">{{ e.when }}</span><div><div class="plate-body ig-event__title">{{ e.title }}</div></div></li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
     {%- endif %}
-    {%- if calendar.data.failed %}<p class="na muted">{{ calendar.data.failed }} calendar(s) unavailable</p>{% endif %}
-  {%- else %}
-    <p class="na"><b>Calendar unavailable</b> <span class="muted">· {{ calendar.error }}</span></p>
-  {%- endif %}
-  {%- if usage %}
-    <div class="usage">
-      <h2>Claude Code</h2>
-      {%- for key in ("five_hour", "seven_day", "context") if usage[key] is defined %}{% set m = usage[key] %}
-      <div class="meter">
-        <span>{{ m.label }}</span>
-        <span class="pct">{{ "—" if m.pct is none else (m.pct|round|int|string + "%") }}</span>
-        {%- if m.pct is not none %}<div class="bar"><i style="width: {{ m.pct }}%"></i></div>{% endif %}
-        {%- if m.reset %}<span class="sub muted">{{ m.reset }}</span>{% endif %}
+
+    {%- if usage %}
+      <div class="kf-usage">
+        <h2 class="plate-label ig-section-label">Claude Code<span class="plate-meta kf-aside">{{ usage.updated }} · {{ usage.source }}</span></h2>
+        {#- Portrait has room for two gauges: the account limits. A session's context is landscape-only. #}
+        {%- for key in (("five_hour", "seven_day", "context") if landscape else ("five_hour", "seven_day")) if usage[key] is defined %}{% set m = usage[key] %}
+        <div class="kf-meter">
+          <span class="plate-label kf-meter__label">{{ m.short }}</span>
+          <div class="kf-gauge">{% if m.pct is none %}<i class="ig-tex ig-hatch" style="right: 0"></i>{% else %}<i class="ig-tex ig-stipple-3" style="width: {{ m.pct }}%"></i>{% endif %}</div>
+          <span class="plate-data kf-meter__pct">{{ "—" if m.pct is none else (m.pct|round|int|string + "%") }}</span>
+          <span class="plate-meta kf-meter__sub">{{ m.reset }}</span>
+        </div>
+        {%- endfor %}
+        {%- if usage.get("costs") %}
+        <div class="kf-costs">
+          {%- for c in usage.costs %}
+          <div class="kf-cost"><span class="plate-label kf-cost__label">{{ c.short }}</span><span class="plate-data">{{ c.dollars }}</span></div>
+          {%- endfor %}
+        </div>
+        {%- endif %}
       </div>
-      {%- endfor %}
-      {%- for c in usage.get("costs", []) %}
-      <div class="cost"><span>{{ c.label }}</span><b>{{ c.value }}</b></div>
-      {%- endfor %}
-      <p class="sub muted" style="font-size: 1.9vmin">Updated {{ usage.updated }} · {{ usage.source }}{% if usage.session_usd is defined %} · session ${{ "%.2f"|format(usage.session_usd) }}{% endif %}</p>
-    </div>
-  {%- endif %}
-  </section>
+    {%- endif %}
+    </section>
 
-  <footer class="muted">
-    <span>Rendered {{ rendered }}</span>
-    <span>{% if battery is not none %}Kindle battery {{ battery }}%{% endif %}</span>
-    <span>kinda-frame · {{ board }}</span>
+  </div></div>
+
+  <footer class="ig-colophon">
+    <div class="ig-colophon__text plate-meta"><span>{% if location %}{{ location }} · {% endif %}rendered {{ rendered }}</span><span>{% if battery is not none %}kindle {{ battery }}%{% endif %}</span></div>
+    <div class="ig-seal" aria-label="seal">kf</div>
   </footer>
-
-</main>
+</div>
+</div>
 </body>
 </html>

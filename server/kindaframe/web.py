@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from . import config as config_mod
+from . import intaglio
 from .config import ALL_GENERATORS, CONTENT_MODES, Config, hhmm
 from . import photo as photo_mod
 from .imaging import grey16
@@ -37,6 +38,11 @@ MODE_LABELS = {
 }
 GEN_LABELS = {"chladni": "Chladni figures", "flowfield": "Flow fields",
               "attractor": "Strange attractors", "orbits": "Orbits (harmonograph / epicycles)"}
+
+
+# Files of the design system the settings page may load: exact names only.
+IG_FILES = {"tokens.css": "text/css", "bundle.css": "text/css",
+            **{f"fonts/{face[1]}": "font/woff2" for face in intaglio.FACES}}
 
 
 def mask(url: str) -> str:
@@ -144,6 +150,15 @@ def install(app: FastAPI, store: ConfigStore, renderer: Renderer, status: dict) 
             base_error=store.base_error,
         )
         return HTMLResponse(html, status_code=code, headers={"Cache-Control": "no-store"})
+
+    @app.get("/ig/{name:path}")
+    def intaglio_file(name: str):
+        """The design system's CSS and fonts for this page (LAN only; the away port never routes here)."""
+        kind = IG_FILES.get(name)
+        if kind is None:
+            return Response(status_code=404)
+        return Response((intaglio.DIR / name).read_bytes(), media_type=kind,
+                        headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/")
     def root():

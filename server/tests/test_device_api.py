@@ -186,18 +186,23 @@ def test_usage_endpoint_lan_and_away(lan, public, apps):
 
 
 def test_board_shows_the_usage_block_only_when_there_is_data():
-    def html(u):
-        ctx = BoardContext(now=NOW, tz=TZ, cache=SourceCache(), battery=50, w=W, h=H, orient="portrait",
-                           http=lambda url: b"", usage=u)
+    def html(u, landscape=False):
+        w, h = (H, W) if landscape else (W, H)
+        ctx = BoardContext(now=NOW, tz=TZ, cache=SourceCache(), battery=50, w=w, h=h,
+                           orient="left" if landscape else "portrait", http=lambda url: b"", usage=u)
         return boards.render_html("daily", {}, ctx)
 
     assert "Claude Code" not in html(None)
-    out = html({"updated": "2 min ago", "source": "think-arch", "session_usd": 1.2,
-                "five_hour": {"label": "5-hour limit", "pct": 23.5, "reset": "resets 18:00"},
-                "seven_day": {"label": "Weekly limit", "pct": None, "reset": "reset since last update"},
-                "context": {"label": "Context", "pct": 37.0, "reset": "Opus 5.5 of 200k"}})
+    u = {"updated": "2 min ago", "source": "think-arch", "session_usd": 1.2,
+                "five_hour": {"label": "5-hour limit", "short": "5-hour", "pct": 23.5, "reset": "resets 18:00"},
+                "seven_day": {"label": "Weekly limit", "short": "Week", "pct": None, "reset": "reset since last update"},
+                "context": {"label": "Context", "short": "Context", "pct": 37.0, "reset": "Opus 5.5 of 200k"}}
+    out = html(u, landscape=True)
     assert "Claude Code" in out and "24%" in out and "width: 23.5%" in out and "—" in out
-    assert "resets 18:00" in out and "session $1.20" in out and "Opus 5.5 of 200k" in out
+    assert 'class="ig-tex ig-hatch"' in out, "an unknown value is hatched, never a grey fill"
+    assert "resets 18:00" in out and "Opus 5.5 of 200k" in out and "2 min ago · think-arch" in out
+    portrait = html(u)
+    assert "resets 18:00" in portrait and "Opus 5.5 of 200k" not in portrait, "portrait: account limits only"
 
 
 # ---------------------------------------------------------------- ccusage costs
@@ -214,11 +219,12 @@ def test_costs_add_up_across_machines_and_merge_with_the_status_line(tmp_path):
     stored = usage.load(tmp_path)["glorious-arch"]
     assert "five_hour" in stored and "ccusage" in stored, "status line and ccusage fields kept side by side"
     s = usage.summary(tmp_path, NOW)
-    assert s["costs"] == [
-        {"label": "This 5 h", "value": "$6.00 · 2.0M tokens"},
-        {"label": "Today", "value": "$15.00 · 4.0M tokens"},
-        {"label": "This week", "value": "$145.70 · 20.0M tokens"},
+    assert [(c["label"], c["value"]) for c in s["costs"]] == [
+        ("This 5 h", "$6.00 · 2.0M tokens"),
+        ("Today", "$15.00 · 4.0M tokens"),
+        ("This week", "$145.70 · 20.0M tokens"),
     ]
+    assert s["costs"][1]["usd"] == "$15.00" and s["costs"][1]["tokens"] == "4.0M" and s["costs"][1]["short"] == "Today"
     assert s["cost_sources"] == 2
     # Limits/context still come from the status line, even though ccusage pushed more recently.
     assert s["five_hour"]["pct"] == 23.5 and s["context"]["pct"] == 37.0
@@ -239,9 +245,10 @@ def test_bad_ccusage_parts_are_dropped(bad):
 def test_board_lists_costs():
     ctx = BoardContext(now=NOW, tz=TZ, cache=SourceCache(), battery=50, w=W, h=H, orient="portrait",
                        http=lambda url: b"", usage={"updated": "just now", "source": "a",
-                                                    "costs": [{"label": "Today", "value": "$15.00 · 4.0M tokens"}]})
+                                                    "costs": [{"label": "Today", "short": "Today", "usd": "$15.00",
+                                                               "dollars": "$15", "tokens": "4.0M", "value": "$15.00 · 4.0M tokens"}]})
     out = boards.render_html("daily", {}, ctx)
-    assert "Claude Code" in out and "$15.00 · 4.0M tokens" in out
+    assert "Claude Code" in out and "$15" in out and "kf-costs" in out
 
 
 def test_month_and_year_come_from_stored_history(tmp_path):
@@ -260,3 +267,18 @@ def test_month_and_year_come_from_stored_history(tmp_path):
 @pytest.mark.parametrize("bad", [{"2026-13": {"cost_usd": 1}}, {"nov": {"cost_usd": 1}}, {"2026-11": {"cost_usd": "1"}}, {"2026-11": 5}])
 def test_bad_months_are_dropped(bad):
     assert "months" not in usage.normalize({"source": "a", "ccusage": {"months": bad}}, T)
+
+
+def test_settings_page_loads_the_design_system_files(lan):
+    page = lan.get("/settings").text
+    assert 'class="ig-web"' in page and "/ig/bundle.css" in page
+    for path in ("/ig/tokens.css", "/ig/bundle.css", "/ig/fonts/Literata-Variable.woff2"):
+        r = lan.get(path)
+        assert r.status_code == 200 and len(r.content) > 1000, path
+    assert lan.get("/ig/fonts/Literata-Variable.woff2").headers["content-type"] == "font/woff2"
+    for bad in ("/ig/icons.html", "/ig/../intaglio.py", "/ig/licenses/OFL-Literata.txt", "/ig/%2e%2e/web.py"):
+        assert lan.get(bad).status_code == 404, bad
+
+
+def test_away_port_does_not_serve_the_design_system_files(public):
+    assert public.get("/ig/bundle.css", headers=signed("GET", "/ig/bundle.css")).status_code == 404
