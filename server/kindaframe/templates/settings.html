@@ -22,6 +22,7 @@
   .kf-status { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-3); }
   .kf-status dt { color: var(--ink-muted); }
   .kf-status dd { margin: 0; }
+  .kf-cal > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .kf-sched { display: grid; grid-template-columns: 140px 1fr; gap: var(--space-2); margin-bottom: var(--space-2); }
   .kf-cal { display: flex; justify-content: space-between; gap: var(--space-3); align-items: baseline; padding: var(--space-2) 0;
             border-bottom: var(--stroke-hair) solid var(--line-soft); overflow-wrap: anywhere; }
@@ -92,7 +93,8 @@
           <div class="kf-sched">
             <input class="ig-input screen-mono" type="time" name="sched_from_{{ loop.index0 }}" value="{{ t }}" aria-label="From">
             <select class="ig-input" name="sched_mode_{{ loop.index0 }}" aria-label="Show">
-              {% for cm in content_modes %}<option value="{{ cm }}" {{ "selected" if cm == m }}>{{ modes[cm] }}</option>{% endfor %}
+              {#- Short labels: the row shares a phone's width with the time input. #}
+              {% for cm in content_modes %}<option value="{{ cm }}" {{ "selected" if cm == m }}>{{ {"art": "Art", "photo": "Photos", "dashboard": "Dashboard"}[cm] }}</option>{% endfor %}
             </select>
           </div>
           {% endfor %}
@@ -120,7 +122,7 @@
       </fieldset>
       <label class="ig-field"><span class="screen-label">Order</span>
         <select class="ig-input" name="art_order">
-          <option value="random" {{ "selected" if cfg.art.order == "random" }}>Random (never the same twice in a row)</option>
+          <option value="random" {{ "selected" if cfg.art.order == "random" }}>Random, no repeats</option>
           <option value="cycle" {{ "selected" if cfg.art.order == "cycle" }}>In turn</option>
         </select>
       </label>

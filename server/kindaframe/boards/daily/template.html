@@ -28,6 +28,19 @@
   .kf-cost { display: flex; flex-direction: column; gap: 2px; }
   .kf-cost__label { color: var(--ink-muted); }
   .ig-tomorrow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Board-level fixes on top of the design system (boards/_shared/intaglio stays unchanged), all measured
+     with server/scripts-style Playwright probes, row budget unchanged:
+     - The bundle's `.ig-frame p { margin: 0 }` (class + element) beats `.ig-date__full { margin-top }`, so the
+       date sat flush under the weekday and the y of every "-day" touched it (1-2 px ink clearance on Thu, Sat,
+       Mon, Tue). 16 px gap, paid for by 8 px less padding under the date: >= 14 px clearance on every day. */
+  .ig-frame .ig-date__full { margin-top: var(--plate-2); }
+  .ig-frame .ig-date { padding-bottom: var(--plate-1); }
+  /* - One-line ellipsis boxes are exactly one line tall and cropped descenders (p, y, g) by ~2 px.
+       Padding + equal negative margin: room for the glyph tails, no change to row heights. */
+  .ig-frame .ig-event__title, .ig-frame .ig-event__where, .ig-frame .kf-meter__sub,
+  .ig-frame .ig-tomorrow > span { padding-bottom: 0.15em; margin-bottom: -0.15em; }
+  /* - Landscape keeps ~87 px spare above the usage block: let the meters breathe there (portrait has ~10). */
+  .ig-landscape .kf-meter + .kf-meter { margin-top: var(--plate-1); }
 </style>
 </head>
 <body>
