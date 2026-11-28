@@ -61,7 +61,7 @@ Whatever happens with the network or server, the Kindle behaves like a normal re
 
 ### User Story 4 - The server decides what the frame shows (Priority: P3)
 
-The owner changes what the frame looks like (generative art, photo mode or a dashboard "board") entirely on the home server, without touching the Kindle. **Generative art comes first** (owner's decision, 2026-11-18: no photos yet). Four generators, all original code inspired by Blackbody: Chladni figures, flow fields, strange attractors, harmonograph/epicycle orbits (see `docs/art.md`). Photo mode is built alongside for when photos exist; the dashboard follows, starting with a daily board (date, the day's weather, today's calendar), and is built so that other boards can be added later, e.g. an RSS/news board or a trend tracker.
+The owner changes what the frame looks like (generative art, photo mode or a dashboard "board") entirely on the home server, without touching the Kindle. **Generative art comes first** (owner's decision, 2026-11-18: no photos yet). Four generators, all original code inspired by Blackbody: topographic contours, flow fields, strange attractors, ridgelines (Chladni figures and orbits until 2026-11-29) (see `docs/art.md`). Photo mode is built alongside for when photos exist; the dashboard follows, starting with a daily board (date, the day's weather, today's calendar), and is built so that other boards can be added later, e.g. an RSS/news board or a trend tracker.
 
 **Why this priority**: It's needed for real content, but Stories 1–3 can be built and proven against hand-made test images first.
 
@@ -133,7 +133,7 @@ The owner can turn the refresh off, or go back to their previous sleep-screen se
 **Server-side content (Story 4)**
 
 - **FR-015**: The server MUST return a frame at the screen size the device requests.
-- **FR-016**: The server MUST support an **art mode** (generative pieces from configurable generators `chladni`, `flowfield`, `attractor`, `orbits`; random or cycling order; deterministic per seed; delivered first) and a **photo mode** (one image from a configured folder, random or sequential, fitted and contrast-adjusted for e-ink).
+- **FR-016**: The server MUST support an **art mode** (generative pieces from configurable generators `contours`, `flowfield`, `attractor`, `ridgelines`; random or cycling order; deterministic per seed; delivered first) and a **photo mode** (one image from a configured folder, random or sequential, fitted and contrast-adjusted for e-ink).
 - **FR-017**: The server MUST support a dashboard mode made of interchangeable boards, selected in server configuration. The first board is the daily board (date, the day's weather, today's calendar). Adding a board (e.g. RSS headlines, trend tracker) MUST NOT require changes to the device or to existing boards.
 - **FR-016a**: The server MUST support a **mixed** mode that switches between art, photo and dashboard either on a daily time-of-day schedule or by alternating on every sleep; a frame prepared for the wrong time slot MUST NOT be served.
 - **FR-017a**: Every dashboard frame MUST show when it was rendered, MUST favour content that stays valid for hours over time-of-day content, and MUST still render if one of its data sources is unavailable.

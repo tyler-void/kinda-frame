@@ -38,8 +38,8 @@ MODE_LABELS = {
     "dashboard": "Daily dashboard",
     "mixed": "Mixed (schedule or alternate)",
 }
-GEN_LABELS = {"chladni": "Chladni figures", "flowfield": "Flow fields",
-              "attractor": "Strange attractors", "orbits": "Orbits (harmonograph / epicycles)"}
+GEN_LABELS = {"contours": "Contours (topographic map)", "flowfield": "Flow fields",
+              "attractor": "Strange attractors", "ridgelines": "Ridgelines"}
 
 
 # Files of the design system the settings page may load: exact names only.

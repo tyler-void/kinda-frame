@@ -92,7 +92,7 @@ server/
 │   │   └── fit.py                   # crop / pad, EXIF orientation, autocontrast
 │   ├── art/                         # generative art mode (docs/art.md)
 │   │   ├── base.py                  # Piece, density (bincount), tonemap, captioned compose
-│   │   ├── chladni.py · flowfield.py · attractor.py · orbits.py
+│   │   ├── contours.py · flowfield.py · attractor.py · ridgelines.py
 │   ├── photo.py                     # folder scan, random / sequential, cursor state
 │   ├── html.py                      # Playwright: one warm Chromium on its own thread, offline pages, screenshot at w×h
 │   └── boards/

@@ -10,14 +10,14 @@ given seed. See docs/art.md for what each one draws and the maths behind it.
 
 from __future__ import annotations
 
-from . import attractor, chladni, flowfield, orbits
+from . import attractor, contours, flowfield, ridgelines
 from .base import Piece, compose, dithered
 
 GENERATORS = {
-    "chladni": chladni.render,
+    "contours": contours.render,
     "flowfield": flowfield.render,
     "attractor": attractor.render,
-    "orbits": orbits.render,
+    "ridgelines": ridgelines.render,
 }
 
 __all__ = ["GENERATORS", "Piece", "compose"]

@@ -75,7 +75,7 @@ Invariants:
 | Key | Type | Example | Rule |
 |---|---|---|---|
 | `mode` | enum | `art` | `art` \| `photo` (\| `dashboard`, M3b) |
-| `art.generators` | list | all four | Non-empty subset of `chladni`, `flowfield`, `attractor`, `orbits` |
+| `art.generators` | list | all four | Non-empty subset of `contours`, `flowfield`, `attractor`, `ridgelines` |
 | `art.order` | enum | `random` | `random` (never the same twice in a row) \| `cycle` |
 | `photo.dir` | path | `/photos` (container mount) | Must exist and be readable |
 | `photo.order` | enum | `random` | `random` \| `sequential` |

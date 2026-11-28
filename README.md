@@ -8,7 +8,7 @@ Turn a jailbroken Kindle Paperwhite 4 into a picture frame that is still a reade
 
 - **`plugin/kindaframe.koplugin`**: a KOReader plugin. When the device goes to sleep, KOReader shows the last frame immediately. The plugin then brings Wi-Fi up quietly, downloads a new frame in a child process, checks it, and swaps it into the sleep screen before the Kindle suspends (~60 s window). Waking up mid-fetch cancels everything. Wi-Fi is always left as it was found.
 - **`server/`**: a FastAPI renderer in Docker. It serves 16-grey PNGs at the exact screen size, in portrait or landscape:
-  - **art**: four original generators (Chladni figures, flow fields, strange attractors, harmonograph/epicycle orbits). See [docs/art.md](docs/art.md).
+  - **art**: four original generators (topographic contours, flow fields, strange attractors, ridgelines). See [docs/art.md](docs/art.md).
   - **photo**: images from a folder, fitted and dithered.
   - **dashboard**: a daily board (date, Open-Meteo weather with day/night icons, ICS calendars, Kindle battery) rendered by headless Chromium.
   - **mixed**: by time of day or alternating.
@@ -18,7 +18,7 @@ Turn a jailbroken Kindle Paperwhite 4 into a picture frame that is still a reade
 
 **Generative art**: a new piece on every sleep, with a caption giving the parameters and seed so you can re-render one you like ([docs/art.md](docs/art.md)).
 
-![Chladni figures, flow fields, strange attractors and orbits, two seeds each](docs/img/art-generators.png)
+![Contours, flow fields, strange attractors and ridgelines, two seeds each](docs/img/art-generators.png)
 
 **Daily dashboard**: date, weather now/hourly/tomorrow, today's and tomorrow's agenda, Kindle battery. One template lays out for portrait or landscape (example data).
 

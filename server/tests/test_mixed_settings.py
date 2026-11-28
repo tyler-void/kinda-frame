@@ -133,7 +133,7 @@ def client(store):
 def form(**over):
     data = {"mode": "mixed", "mixed_strategy": "schedule", "sched_from_0": "06:00", "sched_mode_0": "dashboard",
             "sched_from_1": "21:00", "sched_mode_1": "art", "sched_from_2": "", "sched_mode_2": "art",
-            "alt_modes": ["dashboard", "art"], "art_gen": ["chladni", "orbits"], "art_order": "random",
+            "alt_modes": ["dashboard", "art"], "art_gen": ["contours", "ridgelines"], "art_order": "random",
             "photo_order": "random", "photo_fit": "crop", "timezone": "Europe/Berlin",
             "location_label": "Home", "latitude": "52.52", "longitude": "13.40", "units": "metric", "cal_add": ""}
     data.update(over)
@@ -157,7 +157,7 @@ def test_save_applies_live_and_persists(client, store):
     assert r.status_code == 303 and r.headers["location"] == "/settings?saved=1"
     cfg = store.current
     assert cfg.mode == "mixed" and cfg.mixed.schedule == ((360, "dashboard"), (1260, "art"))
-    assert cfg.art.generators == ("chladni", "orbits")
+    assert cfg.art.generators == ("contours", "ridgelines")
     assert cfg.boards["daily"]["latitude"] == 52.52
     assert store.overrides_path.is_file() and (store.overrides_path.stat().st_mode & 0o777) == 0o600
     assert client.get("/healthz").json()["mode"] == "mixed"  # renderer reconfigured without a restart

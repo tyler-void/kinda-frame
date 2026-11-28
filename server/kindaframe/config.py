@@ -7,6 +7,7 @@ and never committed; config.example.toml documents every key. A missing file mea
 
 from __future__ import annotations
 
+import logging
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -14,7 +15,9 @@ from pathlib import Path
 
 MODES = ("art", "photo", "dashboard", "mixed")
 CONTENT_MODES = ("art", "photo", "dashboard")  # what "mixed" chooses between
-ALL_GENERATORS = ("chladni", "flowfield", "attractor", "orbits")
+ALL_GENERATORS = ("contours", "flowfield", "attractor", "ridgelines")
+# Generators that were replaced: old configs keep working and get the successor.
+RENAMED_GENERATORS = {"chladni": "contours", "orbits": "ridgelines"}
 
 
 class ConfigError(ValueError):
@@ -87,8 +90,15 @@ def _choice(value: str, allowed: tuple[str, ...], key: str) -> str:
 def parse(data: dict, state_dir: Path | None = None) -> Config:
     art = data.get("art", {})
     photo = data.get("photo", {})
-    gens = tuple(art.get("generators", ALL_GENERATORS))
-    unknown = [g for g in gens if g not in ALL_GENERATORS]
+    raw = art.get("generators", ALL_GENERATORS)
+    if not isinstance(raw, (list, tuple)):
+        raise ConfigError("art.generators must be a list")
+    mapped = [RENAMED_GENERATORS.get(g, g) for g in raw]
+    dropped = [g for g in mapped if g not in ALL_GENERATORS]
+    if dropped:  # an unknown name must not invalidate the whole config (location, schedule, ...)
+        logging.getLogger(__name__).warning("ignoring unknown art generators: %s", dropped)
+    gens = tuple(dict.fromkeys(g for g in mapped if g in ALL_GENERATORS))
+    unknown = [] if gens else dropped
     if unknown or not gens:
         raise ConfigError(f"art.generators must be a non-empty subset of {ALL_GENERATORS} (bad: {unknown})")
     tz = data.get("timezone", "Etc/UTC")

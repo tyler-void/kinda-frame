@@ -60,18 +60,18 @@ def test_get_settings_shows_choices_but_no_private_values(lan):
 
 def test_patch_saves_and_keeps_other_overrides(lan, apps):
     store = apps[2]
-    r = lan.post("/api/settings", json={"mode": "dashboard", "art": {"generators": ["orbits"]}})
+    r = lan.post("/api/settings", json={"mode": "dashboard", "art": {"generators": ["ridgelines"]}})
     assert r.status_code == 200 and r.json()["mode"] == "dashboard"
-    assert store.current.mode == "dashboard" and store.current.art.generators == ("orbits",)
+    assert store.current.mode == "dashboard" and store.current.art.generators == ("ridgelines",)
     lan.post("/api/settings", json={"photo": {"fit": "pad"}})
-    assert store.current.art.generators == ("orbits",) and store.current.photo.fit == "pad"
+    assert store.current.art.generators == ("ridgelines",) and store.current.photo.fit == "pad"
     assert store.current.boards["daily"]["calendars"] == ["https://cal.example/secret.ics"], "untouched"
 
 
 @pytest.mark.parametrize("patch", [
     {"mode": "tv"},                                  # invalid value
     {"art": {"generators": []}},                     # empty list
-    {"art": {"generators": "orbits"}},               # not a list
+    {"art": {"generators": "ridgelines"}},               # not a list
     {"boards": {"daily": {"calendars": []}}},        # not editable from the Kindle
     {"timezone": "UTC"},
     {"photo": {"dir": "/etc"}},

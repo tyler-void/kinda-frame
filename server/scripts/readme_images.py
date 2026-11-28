@@ -256,8 +256,8 @@ def main() -> None:
     print("kindle-mockup.png")
 
     tw, th = 268, 362
-    picks = [("chladni", 3), ("flowfield", 11), ("attractor", 4), ("orbits", 1),
-             ("chladni", 8), ("flowfield", 2), ("attractor", 2), ("orbits", 6)]
+    picks = [("contours", 2), ("flowfield", 11), ("attractor", 4), ("ridgelines", 1),
+             ("contours", 5), ("flowfield", 2), ("attractor", 2), ("ridgelines", 2)]
     sheet = Image.new("L", (tw * 4 + 50, th * 2 + 30), 200)
     for i, (name, seed) in enumerate(picks):
         sheet.paste(art_piece(html, name, seed).resize((tw, th), Image.Resampling.LANCZOS),

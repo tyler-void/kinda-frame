@@ -15,10 +15,10 @@ def test_defaults_are_art_with_all_generators(tmp_path):
 
 def test_load_toml(tmp_path):
     p = tmp_path / "c.toml"
-    p.write_text('mode = "photo"\n[art]\ngenerators = ["chladni"]\norder = "cycle"\n'
+    p.write_text('mode = "photo"\n[art]\ngenerators = ["contours"]\norder = "cycle"\n'
                  '[photo]\ndir = "/x"\norder = "sequential"\nfit = "pad"\n')
     cfg = config.load(p)
-    assert cfg.mode == "photo" and cfg.art.generators == ("chladni",) and cfg.art.order == "cycle"
+    assert cfg.mode == "photo" and cfg.art.generators == ("contours",) and cfg.art.order == "cycle"
     assert str(cfg.photo.dir) == "/x" and cfg.photo.order == "sequential" and cfg.photo.fit == "pad"
 
 
@@ -65,3 +65,15 @@ def test_photo_render_exact_size_on_palette(photo_dir):
         for mode in ("crop", "pad"):
             img = photo.render(p, W, H, mode)
             assert img.size == (W, H) and grey16.levels_used(img) <= set(grey16.LEVELS)
+
+
+def test_replaced_generators_map_forward_and_unknown_ones_are_dropped():
+    # An existing config naming the old generators keeps working and gets their successors.
+    cfg = config.parse({"art": {"generators": ["chladni", "flowfield", "attractor", "orbits"]}})
+    assert cfg.art.generators == ("contours", "flowfield", "attractor", "ridgelines")
+    # One stray name must not invalidate the whole config (location, schedule...).
+    cfg = config.parse({"art": {"generators": ["flowfield", "mandelbrot"]},
+                        "boards": {"daily": {"latitude": 1.0}}})
+    assert cfg.art.generators == ("flowfield",) and cfg.boards["daily"]["latitude"] == 1.0
+    # Duplicates after mapping collapse.
+    assert config.parse({"art": {"generators": ["orbits", "ridgelines"]}}).art.generators == ("ridgelines",)

@@ -18,21 +18,22 @@ All four are pure functions `render(rng, w, h) -> Piece` (`server/kindaframe/art
 
 | Generator | Draws | Typical render |
 |---|---|---|
-| `chladni` | Sand on a vibrating plate | 0.2 s |
+| `contours` | A topographic map of an imaginary landscape | 0.2–0.4 s |
 | `flowfield` | Ink carried by a swirling flow | 0.4 s |
 | `attractor` | The shape of a chaotic map | 0.5 s |
-| `orbits` | Pendulum and epicycle traces | 0.3–0.4 s |
+| `ridgelines` | Stacked waveforms over a mountain range | 0.1 s |
 
-### `chladni`: Chladni figures
+### `contours`: a topographic map
 
-When a plate vibrates, sand collects on the **nodal lines**, the places that don't move. For a square plate in a superposition of two modes:
+Height is fractal value noise: three octaves of smooth random fields, each twice as fine and half as strong as the last, domain-warped (sampled at bilinearly displaced coordinates) so ridges meander like eroded terrain. Isolines are drawn where the height crosses an equally spaced level:
 
 ```
-z(x, y) = a·cos(nπx)·cos(mπy) + b·cos(mπx)·cos(nπy),   x, y ∈ [0, 1]
+v = h · levels,   distance to the nearest line ≈ |v − round(v)| / |∇v|
 ```
 
-- **Parameters:** `n` (1–9), `m` (`n+1` to `n+7`), and `b/a`, usually −1 (the classic symmetric figures), sometimes −0.8 or +1.
-- **Rendering:** sand density is `exp(−(z/ε)²)` with ε = 0.06, so lines are thin where the plate moves fast and broaden near saddle points. A little random grain makes it read as sand, and a thin outline marks the plate edge.
+- **Parameters:** 14–23 levels, warp strength 0.12–0.30.
+- **Rendering:** dividing by the gradient gives lines of constant pixel width on gentle and steep slopes alike. Every fifth line is an **index contour**, drawn bolder, as on survey maps. Lowlands get a faint stipple so the relief reads at a glance, and a thin neatline frames the sheet.
+- **Why only three octaves:** at e-ink resolution the finer octaves only add small blobs; large landforms read as a map, not as noise. Flat summits that sit exactly on a level are skipped, so they don't leave dots.
 
 ### `flowfield`: particles in a curl-noise flow
 
@@ -59,20 +60,16 @@ de Jong:   x' = sin(a·y) − cos(b·x)        y' = sin(c·x) − cos(d·y)
 - **Rendering:** 24 000 walkers iterate in parallel for 220 steps. The first 20 steps are discarded as the transient, leaving about 4.8 M points. The point cloud is turned so its long axis runs down the portrait screen.
 - **Quality check:** a draw that collapses to a few points or floods the frame (ink coverage outside 4–75 %) is rejected and redrawn, up to 6 times.
 
-### `orbits`: harmonograph and epicycles
+### `ridgelines`: stacked waveforms
 
-Either of two pen-plotter classics, 50/50:
+A stack of 44–63 horizontal lines, each a baseline plus a signal: 4–7 Gaussian peaks scattered around a few shared "mountain" positions, with a little smoothed noise, all calm at the edges and active in the middle. The amplitude swells and fades down the stack, so the range has a shape rather than repeating.
 
-- **Harmonograph**: a pen moved by damped pendulums, two per axis:
-  ```
-  x(t) = A₁·sin(f₁t + p₁)·e^(−d₁t) + A₂·sin(f₂t + p₂)·e^(−d₂t)        (same form for y)
-  ```
-  The frequencies are near a small whole-number ratio (2:3, 3:4, 1:2, 3:5, 2:5, 4:5, 1:3) with a slight detune, so the figure spirals inward as the pendulums lose energy. It's sampled at 2.4 M points.
-- **Epicycles**: circles riding on circles (Ptolemy's deferent and epicycles):
-  ```
-  z(t) = Σ r_k·e^(i(ω_k t + φ_k)),    ω_k integers
-  ```
-  The frequency differences are multiples of a symmetry number from 3 to 9, so the curve closes into a 3- to 9-fold rosette. It's drawn as three slightly scaled passes, so the line has some weight.
+- **Hidden lines:** lines are drawn from the back (top) to the front (bottom). Each one first paints white paper under itself, then its own stroke, so nearer ridges hide the ones behind (the painter's algorithm).
+- **Rendering:** drawn at 2× and downsampled for clean antialiased strokes, then dithered like the other pieces.
+
+### Retired: `chladni` and `orbits`
+
+The first versions shipped Chladni figures and harmonograph/epicycle orbits. They were replaced by `contours` and `ridgelines` (stronger, more illustrative on the panel). Configs that still name them keep working: `chladni` maps to `contours` and `orbits` to `ridgelines`.
 
 ## Portrait and landscape
 
@@ -91,10 +88,10 @@ With *Frame orientation* set to landscape in the plugin, the server renders on a
   ```toml
   mode = "art"
   [art]
-  generators = ["chladni", "flowfield", "attractor", "orbits"]   # any subset
+  generators = ["contours", "flowfield", "attractor", "ridgelines"]   # any subset
   order = "random"   # never the same generator twice in a row; or "cycle"
   ```
-- **Re-render a piece you liked:** use the seed from its caption, e.g. `http://<server>:8787/frame.png?w=1072&h=1448&art=chladni&seed=8`. A request with `art` or `seed` bypasses the pre-render cache.
+- **Re-render a piece you liked:** use the seed from its caption, e.g. `http://<server>:8787/frame.png?w=1072&h=1448&art=contours&seed=5`. A request with `art` or `seed` bypasses the pre-render cache.
 - **Add a generator:**
   1. Add `art/<name>.py` with `render(rng, w, h) -> Piece`.
   2. Register it in `art/__init__.py` and `config.ALL_GENERATORS`.

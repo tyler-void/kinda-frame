@@ -25,7 +25,7 @@ def test_frame_matches_plugin_obligations(client):
     assert r.headers["content-type"] == "image/png"
     assert r.headers["cache-control"] == "no-store"
     assert r.headers["x-frame-mode"] == "art"
-    assert r.headers["x-frame-source"] in ("chladni", "flowfield", "attractor", "orbits")
+    assert r.headers["x-frame-source"] in ("contours", "flowfield", "attractor", "ridgelines")
     assert int(r.headers["x-frame-seed"]) >= 0
     assert r.content[:8] == PNG_SIG
     # What the plugin's pngcheck reads: IHDR width/height at bytes 16..23
@@ -46,10 +46,10 @@ def test_unknown_params_ignored_and_bad_battery_tolerated(client):
 
 
 def test_debug_override_is_reproducible(client):
-    a = client.get("/frame.png", params={"w": W, "h": H, "art": "chladni", "seed": 7})
-    b = client.get("/frame.png", params={"w": W, "h": H, "art": "chladni", "seed": 7})
+    a = client.get("/frame.png", params={"w": W, "h": H, "art": "contours", "seed": 7})
+    b = client.get("/frame.png", params={"w": W, "h": H, "art": "contours", "seed": 7})
     assert a.status_code == 200 and a.content == b.content
-    assert a.headers["x-frame-source"] == "chladni" and a.headers["x-frame-seed"] == "7"
+    assert a.headers["x-frame-source"] == "contours" and a.headers["x-frame-seed"] == "7"
 
 
 def test_unknown_generator_is_400(client):
@@ -80,10 +80,10 @@ def test_random_order_never_repeats_back_to_back(tmp_path):
 
 
 def test_cycle_order_rotates_generators(tmp_path):
-    c = TestClient(create_app(config.parse({"art": {"order": "cycle", "generators": ["chladni", "orbits"]}},
+    c = TestClient(create_app(config.parse({"art": {"order": "cycle", "generators": ["contours", "ridgelines"]}},
                                            state_dir=tmp_path)))
     srcs = [c.get("/frame.png", params={"w": 300, "h": 400}).headers["x-frame-source"] for _ in range(4)]
-    assert srcs == ["chladni", "orbits", "chladni", "orbits"]
+    assert srcs == ["contours", "ridgelines", "contours", "ridgelines"]
 
 
 def test_photo_mode_and_empty_folder(tmp_path, photo_dir):

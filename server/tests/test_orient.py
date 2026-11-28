@@ -71,7 +71,7 @@ def test_api_always_returns_the_portrait_buffer_size(client, orient):
 
 def test_landscape_caption_lands_on_the_correct_buffer_edge(client):
     # The caption sits at the bottom of the viewer's canvas. Left edge down: viewer-bottom = buffer-left.
-    r = client.get("/frame.png", params={"w": W, "h": H, "orient": "left", "art": "chladni", "seed": 3})
+    r = client.get("/frame.png", params={"w": W, "h": H, "orient": "left", "art": "contours", "seed": 3})
     img = decode(r.content)
     m = max(24, min(W, H) // 24)
     caption_strip = img.crop((m, m, m + 90, H - m))       # buffer-left band, inside the margin
