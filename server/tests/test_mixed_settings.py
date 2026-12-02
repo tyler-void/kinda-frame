@@ -197,3 +197,12 @@ def test_device_request_updates_status_shown_on_page(client):
     client.get("/frame.png", params={"w": W, "h": H, "batt": 66, "orient": "left"})
     page = client.get("/settings").text
     assert "battery 66%" in page and "landscape, left edge down" in page
+
+
+def test_wake_times_round_trip_through_the_form(client, store):
+    r = client.post("/settings", data=form(wake_at="18:00, 06:00"), headers=ORIGIN, follow_redirects=False)
+    assert r.status_code == 303 and store.current.wake_at == (360, 1080)
+    assert 'value="06:00, 18:00"' in client.get("/settings").text
+    assert client.post("/settings", data=form(wake_at="25:00"), headers=ORIGIN).status_code == 400
+    client.post("/settings", data=form(wake_at=""), headers=ORIGIN)
+    assert store.current.wake_at == ()

@@ -10,6 +10,11 @@ mode = "art"
 # IANA time zone for dates, the agenda and "rendered at" (e.g. "Europe/Berlin").
 timezone = "Etc/UTC"
 
+# Timed refreshes while the Kindle sleeps (in `timezone`): it wakes itself, fetches a fresh frame
+# and sleeps again, about a minute awake each. Empty = refresh only when it goes to sleep.
+# Also on the settings page ("Refresh while asleep at").
+wake_at = []   # e.g. ["06:00", "18:00"]
+
 [art]
 # Any non-empty subset of: chladni, flowfield, attractor, orbits
 generators = ["chladni", "flowfield", "attractor", "orbits"]

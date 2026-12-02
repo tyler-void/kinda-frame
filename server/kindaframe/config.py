@@ -79,6 +79,8 @@ class Config:
     board: str = "daily"  # [dashboard].board
     boards: dict = field(default_factory=dict)  # [boards.<name>] settings, passed to the board as-is
     mixed: MixedConfig = field(default_factory=MixedConfig)
+    # Timed refresh while the Kindle sleeps: minutes of day, sorted ("06:00" -> 360). Empty = off.
+    wake_at: tuple[int, ...] = ()
 
 
 def _choice(value: str, allowed: tuple[str, ...], key: str) -> str:
@@ -127,7 +129,16 @@ def parse(data: dict, state_dir: Path | None = None) -> Config:
     sched.sort()
     if len({s for s, _ in sched}) != len(sched):
         raise ConfigError("mixed.schedule has two entries at the same time")
+    wake_raw = data.get("wake_at", [])
+    if isinstance(wake_raw, str):
+        wake_raw = [w for w in wake_raw.replace(",", " ").split() if w]
+    if not isinstance(wake_raw, (list, tuple)):
+        raise ConfigError("wake_at must be a list of HH:MM times")
+    wake = tuple(sorted({_minutes(w) for w in wake_raw}))
+    if len(wake) > 24:
+        raise ConfigError("wake_at: at most 24 times a day")
     return Config(
+        wake_at=wake,
         mixed=MixedConfig(strategy=strategy, modes=alt, schedule=tuple(sched)),
         timezone=tz,
         board=board,

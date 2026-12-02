@@ -5,12 +5,13 @@ Run with: uvicorn --factory kindaframe.app:create_app
 
 from __future__ import annotations
 
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import device_api, web
+from . import device_api, wake, web
 from .config import RENAMED_GENERATORS, Config
 from .imaging.orient import ORIENTS
 from .render import FrameCache, NoContent, Renderer
@@ -72,6 +73,8 @@ def frame_response(request: Request, renderer: Renderer, cache: FrameCache, stat
     }
     if f.seed is not None:
         headers["X-Frame-Seed"] = str(f.seed)
+    cfg = renderer.cfg
+    headers["X-Frame-Wake"] = wake.header(cfg.wake_at, datetime.now(ZoneInfo(cfg.timezone)))
     return Response(f.png, media_type="image/png", headers=headers)
 
 

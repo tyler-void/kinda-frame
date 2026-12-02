@@ -9,7 +9,7 @@ Pure apart from file I/O (unit-tested in spec/fetchlog_spec.lua with a temp dir)
 
 local M = { MAX_BYTES = 64 * 1024 }
 
-local ORDER = { "outcome", "ms", "wifi_before", "wifi_after", "bytes", "kind", "route", "detail" }
+local ORDER = { "outcome", "ms", "wifi_before", "wifi_after", "bytes", "kind", "route", "detail", "next_wake" }
 
 local function onoff(v)
     if v == true then return "on" elseif v == false then return "off" end

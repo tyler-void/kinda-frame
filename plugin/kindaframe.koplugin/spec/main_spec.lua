@@ -121,12 +121,12 @@ local function fake_request(t)
         if res.err then return nil, res.err end
         if res.body then t.sink(res.body) end
         t.sink(nil)
-        return 1, res.code or 200
+        return 1, res.code or 200, res.headers or {}
     end
     if H.http.err then return nil, H.http.err end
     if H.http.body then t.sink(H.http.body) end
     t.sink(nil)
-    return 1, H.http.code
+    return 1, H.http.code, H.http.resp_headers or {}
 end
 stub("ltn12", {
     sink = { table = function(t) return function(chunk) if chunk then t[#t + 1] = chunk end return 1 end end },
@@ -175,6 +175,13 @@ local function fresh()
     H.http.body = NEW
     package.loaded["ui/screensaver"].screensaver_widget = { [1] = { [1] = { file = CURRENT, free = function() end }, dimen = {} } }
     os.remove(TMP .. "/away.conf")
+    H.wm = { tasks = {} }
+    package.loaded["device"].wakeup_mgr = {
+        addTask = function(_, delay, cb) H.wm.tasks[#H.wm.tasks + 1] = { delay = delay, cb = cb } end,
+        removeTasks = function(_, _epoch, cb)
+            for i = #H.wm.tasks, 1, -1 do if H.wm.tasks[i].cb == cb then table.remove(H.wm.tasks, i) end end
+        end,
+    }
     plugin = setmetatable({ ui = { menu = { registerToMainMenu = function() end } } }, { __index = KindaFrame })
     plugin._hmac = function(key, msg) return "sig(" .. key .. ")" .. #msg end
     plugin:init()
@@ -505,6 +512,84 @@ describe("main: frame content page (server settings)", function()
         plugin:openContent(); advance(3)
         assert_true(H.shown[#H.shown].text:find("not reachable", 1, true) ~= nil)
         assert_nil(dialog())
+    end)
+end)
+
+describe("main: timed refresh while asleep", function()
+    before_each(fresh)
+    local function near(v, want) assert_true(math.abs(v - want) <= 2, "expected ~" .. want .. ", got " .. tostring(v)) end
+    it("stores the server's schedule and registers the next wake with WakeupMgr", function()
+        H.http.resp_headers = { ["x-frame-wake"] = "3600,46800" }
+        plugin:onSuspend(); advance(5)
+        assert_eq(#H.wm.tasks, 1)
+        near(H.wm.tasks[1].delay, 3600)
+        assert_eq(#H.settings.kindaframe_wake_at, 2)
+        has(only_log(), "next_wake=")
+    end)
+    -- A fake powerd: wakeUp resumes KOReader, powerButton (while awake) suspends it.
+    local function fake_powerd(opts)
+        opts = opts or {}
+        H.powerd = {}
+        plugin._powerd = function(prop, v)
+            H.powerd[#H.powerd + 1] = prop
+            if prop == "wakeUp" and not opts.ignore_wakeup then
+                schedule(H.clock + 0.5, function() H.screen_saver_mode = false; plugin:onResume() end, {})
+            elseif prop == "powerButton" then
+                schedule(H.clock + 0.2, function() H.screen_saver_mode = true; plugin:onSuspend() end, {})
+            end
+        end
+    end
+    it("on the RTC wake: full wake, waits for Wi-Fi, sleeps again; that sleep fetches as kind=timer", function()
+        fake_powerd()
+        local now = os.time()
+        H.settings.kindaframe_wake_at = { now + 3600, now + 46800 }
+        H.http.resp_headers = { ["x-frame-wake"] = "43200,86400" }
+        H.wifi.connected = false -- radio still coming up after the resume
+        schedule(H.clock + 3, function() H.wifi.connected = true end, {})
+        plugin:onTimedWake(); advance(15)
+        assert_eq(H.powerd[1], "wakeUp"); assert_eq(H.powerd[2], "powerButton"); assert_eq(#H.powerd, 2)
+        assert_eq(read(CURRENT), NEW); assert_eq(H.repaints, 1)
+        local l = only_log(); has(l, "kind=timer"); has(l, "outcome=new_frame")
+        assert_eq(#H.wm.tasks, 1); near(H.wm.tasks[1].delay, 43200)
+    end)
+    it("goes back to sleep after CONNECT_WAIT_S even if Wi-Fi never connects", function()
+        fake_powerd()
+        H.wifi.connected = false
+        plugin:onTimedWake(); advance(19)
+        assert_eq(#H.powerd, 1) -- still waiting
+        advance(3)
+        assert_eq(H.powerd[2], "powerButton")
+    end)
+    it("logs an error and does nothing else if powerd ignores wakeUp", function()
+        fake_powerd({ ignore_wakeup = true })
+        plugin:onTimedWake(); advance(15)
+        assert_eq(#H.powerd, 1)
+        local l = only_log(); has(l, "kind=timer"); has(l, "detail=powerd_did_not_resume")
+    end)
+    it("does nothing if the user woke the Kindle before the task ran", function()
+        fake_powerd()
+        H.screen_saver_mode = false
+        plugin:onTimedWake(); advance(10)
+        assert_eq(#H.powerd, 0); assert_eq(#H.http.urls, 0); assert_eq(#log_lines(), 0)
+    end)
+    it("the user pressing power during the timed wake: no second power press, normal timer fetch", function()
+        fake_powerd()
+        H.wifi.connected = false
+        plugin:onTimedWake(); advance(1) -- resumed, waiting for Wi-Fi
+        H.screen_saver_mode = true; H.wifi.connected = true
+        plugin:onSuspend(); advance(10)
+        assert_eq(#H.powerd, 1) -- only our wakeUp
+        has(only_log(), "kind=timer")
+    end)
+    it("'none' from the server clears the schedule; disabled registers nothing", function()
+        H.settings.kindaframe_wake_at = { os.time() + 3600 }
+        H.http.resp_headers = { ["x-frame-wake"] = "none" }
+        plugin:onSuspend(); advance(5)
+        assert_eq(#H.wm.tasks, 0)
+        H.settings.kindaframe_wake_at = { os.time() + 3600 }
+        H.settings.kindaframe_enabled = false
+        plugin:onSuspend(); advance(5)
+        assert_eq(#H.wm.tasks, 0)
     end)
 end)
 

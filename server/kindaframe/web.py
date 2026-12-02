@@ -109,6 +109,7 @@ def form_to_overrides(form: dict, cfg: Config) -> dict:
 
     return {
         "mode": _one(form, "mode", cfg.mode),
+        "wake_at": [w for w in _one(form, "wake_at").replace(",", " ").split() if w],
         "timezone": _one(form, "timezone", cfg.timezone) or "Etc/UTC",
         "mixed": {
             "strategy": _one(form, "mixed_strategy", cfg.mixed.strategy),
@@ -162,6 +163,7 @@ def install(app: FastAPI, store: ConfigStore, renderer: Renderer, status: dict) 
             has_overrides=bool(store.overrides()),
             photos=photo_list(),
             max_upload_mb=photo_mod.MAX_UPLOAD // (1024 * 1024),
+            wake_at=", ".join(config_mod.hhmm(m) for m in cfg.wake_at),
             news_feeds="\n".join(daily.get("news_feeds") or news_mod.DEFAULT_FEEDS),
             news_ai=news_mod.summarizer().enabled,
             news_model=news_mod.MODEL,

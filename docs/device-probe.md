@@ -149,3 +149,17 @@ From `/mnt/us/kinda-frame/spike/spike.log`:
 - Art PNGs are 140–310 KB (dithered linework compresses less than the stub cards' ~30 KB); still well inside the window: ~1.7 s from sleep to redraw, as with the stub.
 - Gate counter: 3 / 20 cycles; the rest accrue with normal use.
 - **Visual check on the panel: good** (Tyler, 2026-11-18). Flow-field linework, dithered shading and captions all fine at 300 ppi; no tuning needed.
+
+## Timed wake and Wi-Fi (2026-12-02)
+
+Timed refresh at fixed times (KOReader WakeupMgr → powerd `rtcWakeup`). The RTC side works: three days of wakes at 06:00, 17:25 and 18:00, each about 9 s early, and powerd logs our alarm as `rtcset:client=unknown`.
+
+| Probe | Result |
+|---|---|
+| Plugin fetch on the RTC wake (powerd in SCREEN SAVER) | `timeout detail=wifi` every time. netlog shows **no wifid event at all**: no `ipchandler:wakeup`, radio stays powered down, `cmState=NA` |
+| `wifid enable 0` then `1` during that wake | No effect: `cmState=NA` for 45 s, no wifid log line |
+| powerd `wakeUp 1` during that wake | powerd SCREEN SAVER → ACTIVE at once, `cmState=PENDING` 1 s later, SSH reachable within ~25 s; then `powerButton 1` → SCREEN SAVER, the plugin's sleep fetch got a new frame in 2.7 s |
+
+Compare a user wake (14:02:28): wifid gets `ipchandler:wakeup:ev=resuming` and is connected 2 s later. wifid resumes only on powerd's full resume, so timed refreshes go through `wakeUp` → fetch on the following sleep.
+
+Also: `/var/log/messages` is rotated around every wake and only one archive (~1 min) is kept in `/var/local/log/`; `netlog` keeps more history.

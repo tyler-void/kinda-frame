@@ -17,6 +17,19 @@ Sleep path (specs/001-sleep-screen-frame/plan.md "Design Notes", data-model stat
 
 The device suspends on powerd's own schedule (about 60 s SCREEN SAVER + READY TO SUSPEND).
 We never ask for more time; we only guarantee nothing is in flight after the effective budget.
+
+Timed refresh while asleep (kind "timer"): every frame response says when to wake next
+(X-Frame-Wake, kf/wake.lua). We register the next one with KOReader's own WakeupMgr, which
+hands it to powerd (`rtcWakeup`) when the device enters READY TO SUSPEND. On the RTC wake,
+KOReader checks ~15 s later that powerd is still in SCREEN SAVER (a user wake goes ACTIVE and
+is ignored) and runs our task.
+  An RTC wake leaves powerd in SCREEN SAVER, and wifid only powers the radio back up on a full
+  resume: it ignores even an enable 0/1 toggle (device-probe 2026-12-02). So the task asks powerd
+  for a real wake (`wakeUp`): KOReader resumes (onResume), Wi-Fi reconnects in seconds, and as
+  soon as it is connected we press the power button (`powerButton`). That is an ordinary sleep:
+  the saved frame shows, the usual attempt fetches and redraws (logged kind=timer), and the next
+  wake is registered. Cost: the book page is on screen for a few seconds.
+Re-planned on every suspend, so a missed or stale alarm can't break the chain.
 --]]
 
 local Device = require("device")
@@ -41,6 +54,7 @@ local pngcheck = require("kf/pngcheck")
 local req = require("kf/request")
 local Session = require("kf/session")
 local sign = require("kf/sign")
+local wake = require("kf/wake")
 
 -- Paths are module-level upvalues so the dev-machine harness (spec/main_spec.lua) can redirect them.
 local BASE, CURRENT, PART, LOGFILE, AWAY_CONF
@@ -53,6 +67,11 @@ local function set_base(dir)
 end
 set_base("/mnt/us/kinda-frame")
 local POLL_S = 0.25
+local RESUME_WAIT_S = 10 -- powerd must answer `wakeUp` with a resume within this
+local CONNECT_WAIT_S = 20 -- book page on screen at most this long before we go back to sleep
+
+--- Attempts made while the device sleeps: they redraw, and a wake cancels them.
+local function asleep_kind(kind) return kind == "sleep" or kind == "timer" end
 local SETTLE_S = 1 -- hold after a redraw so we never suspend mid-refresh (R5)
 
 local function setting(key, default)
@@ -100,11 +119,22 @@ local KindaFrame = WidgetContainer:extend{
 KindaFrame._set_base = set_base -- test hook only
 KindaFrame._hmac = hmac_sha256_hex -- the dev-machine harness swaps in a stub (no ffi/sha2 there)
 KindaFrame._sha256 = function(data) return require("ffi/sha2").sha256(data) end
+--- Set a powerd property (wakeUp, powerButton). Kindle only; the dev-machine harness swaps in a stub.
+KindaFrame._powerd = function(prop, value)
+    local h = Device.powerd and Device.powerd.lipc_handle
+    if h then
+        pcall(h.set_int_property, h, "com.lab126.powerd", prop, value)
+    else
+        os.execute(string.format("lipc-set-prop -i com.lab126.powerd %s %d >/dev/null 2>&1", prop, value))
+    end
+end
 KindaFrame._json = function() local ok, j = pcall(require, "rapidjson"); return ok and j or require("json") end
 
 function KindaFrame:init()
     self.session = Session.new(function() return time.to_s(time.monotonic()) end)
     os.remove(PART) -- leftover from an interrupted attempt
+    -- One stable function per instance: WakeupMgr removes tasks by callback identity.
+    self._wake_cb = function() self:onTimedWake() end
     self.ui.menu:registerToMainMenu(self)
 end
 
@@ -126,8 +156,12 @@ function KindaFrame:onSuspend()
     -- A manual "Fetch now" still running when the device sleeps is abandoned first.
     local a = self.session:active()
     if a then self:finish("cancelled_sleep") end
+    -- The sleep that ends a timed wake (ours, or the user pressing power meanwhile) is logged as such.
+    local kind = self._timed and "timer" or "sleep"
+    self._timed = nil
     local gen = self.session:on_suspend()
-    local ok, err = pcall(self.startAttempt, self, gen, "sleep")
+    pcall(self.planWake, self)
+    local ok, err = pcall(self.startAttempt, self, gen, kind)
     if not ok then
         logger.warn("kindaframe: startAttempt failed:", err)
         self:finish("error", { detail = err })
@@ -136,8 +170,15 @@ end
 
 function KindaFrame:onResume()
     self.session:on_resume()
+    local t = self._timed
+    if t and not t.resumed then -- the resume we asked powerd for: wait for Wi-Fi, then sleep again
+        t.resumed = true
+        t.deadline = time.to_s(time.monotonic()) + CONNECT_WAIT_S
+        self:pollTimedConnect(t)
+        return
+    end
     local a = self.session:active()
-    if a and a.kind == "sleep" then
+    if a and asleep_kind(a.kind) then
         -- detail = how far it got (connecting / fetching / settling: a frame may already be saved)
         self:finish("cancelled_wake", { detail = a.state })
         os.remove(PART)
@@ -147,6 +188,59 @@ end
 function KindaFrame:onCloseWidget()
     -- Plugin instance torn down (e.g. switching file browser <-> reader): never leave a child or Wi-Fi behind.
     if self.session and self.session:active() then self:finish("cancelled_close") end
+    -- This instance is going away: its task must not fire into a dead plugin (the next one re-plans).
+    if Device.wakeup_mgr and self._wake_cb then pcall(Device.wakeup_mgr.removeTasks, Device.wakeup_mgr, nil, self._wake_cb) end
+end
+
+-- ---------------------------------------------------------------------------
+-- Timed refresh while asleep
+-- ---------------------------------------------------------------------------
+
+--- Register the next wake with KOReader's WakeupMgr (replacing ours). @return epoch|nil
+function KindaFrame:planWake()
+    local mgr = Device.wakeup_mgr
+    if not mgr then return nil end -- not a Kindle/Kobo with WakeupMgr: sleep refresh only
+    mgr:removeTasks(nil, self._wake_cb)
+    if not setting("enabled", false) then return nil end
+    local now = os.time()
+    local delay, at = wake.next_delay(setting("wake_at"), now)
+    if not delay then
+        save("next_wake", nil)
+        return nil
+    end
+    mgr:addTask(delay, self._wake_cb)
+    save("next_wake", at)
+    return at
+end
+
+--- WakeupMgr task: the RTC woke us and powerd is still in SCREEN SAVER.
+function KindaFrame:onTimedWake()
+    -- Not inline: WakeupMgr removes the head task right after this returns, and onSuspend re-plans.
+    UIManager:scheduleIn(0, function()
+        if not Device.screen_saver_mode then return end -- the user woke it meanwhile
+        if self.session:active() or not setting("enabled", false) then return end
+        local t = {}
+        self._timed = t
+        logger.info("kindaframe: timed wake, asking powerd for a full wake (Wi-Fi only resumes then)")
+        self._powerd("wakeUp", 1)
+        UIManager:scheduleIn(RESUME_WAIT_S, function()
+            if self._timed == t and not t.resumed then
+                self._timed = nil
+                self:log{ outcome = "error", kind = "timer", detail = "powerd did not resume" }
+            end
+        end)
+    end)
+end
+
+--- After our wakeUp: sleep again as soon as Wi-Fi is connected (or off by choice, or too slow).
+function KindaFrame:pollTimedConnect(t)
+    if self._timed ~= t then return end -- the user pressed power meanwhile: onSuspend took over
+    if wifi_connected() or not wifi_is_on() or time.to_s(time.monotonic()) >= t.deadline then
+        -- Still flagged: the onSuspend this triggers runs the attempt as kind=timer.
+        self._powerd("powerButton", 1)
+        return
+    end
+    UIManager:scheduleIn(POLL_S, self.pollTimedConnect, self, t)
 end
 
 -- ---------------------------------------------------------------------------
@@ -165,7 +259,7 @@ function KindaFrame:routes(only)
 end
 
 function KindaFrame:startAttempt(gen, kind, only)
-    if kind == "sleep" and not setting("enabled", false) then
+    if asleep_kind(kind) and not setting("enabled", false) then
         return -- disabled: the saved frame is shown, nothing else happens (no log spam on every sleep)
     end
     local routes = self:routes(only)
@@ -174,9 +268,9 @@ function KindaFrame:startAttempt(gen, kind, only)
     end
 
     local eff
-    if kind == "sleep" then
-        eff = budget.effective(setting("budget_s"), setting("window_s", budget.DEFAULT_WINDOW),
-            setting("margin_s", budget.DEFAULT_MARGIN))
+    if asleep_kind(kind) then
+        local window = setting("window_s", budget.DEFAULT_WINDOW)
+        eff = budget.effective(setting("budget_s"), window, setting("margin_s", budget.DEFAULT_MARGIN))
         if not eff then return self:log{ outcome = "skipped_no_window", kind = kind } end
     else
         eff = budget.clamp(setting("budget_s"))
@@ -196,7 +290,7 @@ end
 
 function KindaFrame:stale(gen)
     local a = self.session:active()
-    return not a or a.gen ~= gen or (a.kind == "sleep" and not self.session:is_current(gen))
+    return not a or a.gen ~= gen or (asleep_kind(a.kind) and not self.session:is_current(gen))
 end
 
 function KindaFrame:pollConnect(gen)
@@ -246,9 +340,10 @@ function KindaFrame:startFetch(gen)
             local client = is_https and require("ssl.https") or require("socket.http")
             local reqt = { url = p.url, method = "GET", headers = p.headers, sink = socketutil.file_sink(fh) }
             if not is_https then reqt.redirect = false end
-            local ok, r, code = pcall(client.request, reqt)
+            local ok, r, code, hdrs = pcall(client.request, reqt)
             if not ok then r, code = nil, r end
-            line = (r == nil) and req.encode_result(nil, code, p.name) or req.encode_result(code, nil, p.name)
+            local wk = type(hdrs) == "table" and hdrs["x-frame-wake"] or nil -- luasocket lowercases names
+            line = (r == nil) and req.encode_result(nil, code, p.name) or req.encode_result(code, nil, p.name, wk)
             if r ~= nil and code == 200 then break end
         end
         ffiutil.writeToFD(wfd, line or req.encode_result(nil, "no route"), true)
@@ -281,8 +376,10 @@ end
 
 function KindaFrame:accept(gen, line)
     local a = self.session:active()
-    local outcome, detail, route = req.classify(line)
+    local outcome, detail, route, wk = req.classify(line)
     a.route = route
+    local sched = wake.parse(wk, os.time())
+    if sched then save("wake_at", sched) end
     if outcome ~= "ok" then
         os.remove(PART)
         return self:finish(outcome, { detail = detail })
@@ -308,7 +405,7 @@ function KindaFrame:accept(gen, line)
         return self:finish("error", { detail = err })
     end
 
-    if a.kind ~= "sleep" then return self:finish("new_frame") end
+    if not asleep_kind(a.kind) then return self:finish("new_frame") end
     if not (self.session:is_current(gen) and Device.screen_saver_mode) then
         return self:finish("new_frame", { detail = "saved; awake, no redraw" })
     end
@@ -370,12 +467,16 @@ function KindaFrame:finish(outcome, extra)
     if a.turned_on then
         pcall(NetworkMgr.turnOffWifi, NetworkMgr) -- we switched it on, so switch it off again (D7)
     end
+    -- The server may have sent a new schedule; a timed wake also needs its successor.
+    local ok_plan, next_at = pcall(self.planWake, self)
+    if not ok_plan then next_at = nil end
     local fields = {
         kind = a.kind, outcome = outcome, ms = a.ms, bytes = a.bytes, route = a.route,
         wifi_before = a.wifi_before,
         -- What we left it as: off if we had to turn it on, otherwise untouched.
         wifi_after = (not a.turned_on) and wifi_is_on() or false,
         detail = extra and extra.detail,
+        next_wake = next_at and os.date("%d.%H:%M", next_at) or nil,
     }
     self:log(fields)
     save("last", fields.outcome .. (fields.detail and (" (" .. tostring(fields.detail) .. ")") or "")
@@ -651,6 +752,16 @@ function KindaFrame:addToMainMenu(menu_items)
                 text = _("Test away connection"),
                 enabled_func = function() return away.read(AWAY_CONF) ~= nil end,
                 callback = function() self:fetchNow("away") end,
+            },
+            {
+                text_func = function()
+                    local at = setting("next_wake")
+                    if type(at) == "number" and at > os.time() then
+                        return T(_("Next timed refresh: %1"), os.date("%a %H:%M", at))
+                    end
+                    return _("Next timed refresh: none (set times on the settings page)")
+                end,
+                enabled_func = function() return false end,
             },
             {
                 text = _("Last fetch status"),

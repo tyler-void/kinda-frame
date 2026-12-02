@@ -12,13 +12,13 @@
 - The Kindle stays a reader. Reading in KOReader is untouched; the frame only appears while the device sleeps.
 - The Kindle is a **thin client**: all layout and rendering happen on the server; the device only fetches and shows a PNG.
 - Sleep feels instant, and battery life stays close to normal KOReader use.
-- **Refresh model (decided by Tyler):** a fresh image **every time the device goes to sleep** is enough. No refreshing while asleep.
+- **Refresh model (decided by Tyler):** a fresh image **every time the device goes to sleep**. *Update 2026-11-29 (Tyler):* plus **timed refreshes while asleep** at fixed times (first set: 06:00 and 18:00), via KOReader's WakeupMgr → powerd `rtcWakeup`; times are set on the settings page (`wake_at`). Wi-Fi only resumes on a full wake, so a timed refresh briefly wakes KOReader (book page for a few seconds) and fetches on the following sleep (docs/device-probe.md, 2026-12-02).
 
 ## 2. Non-goals (for now)
 
 - Using the Kindle as a real monitor (VNC, screen streaming).
 - Colour, video, animation.
-- Refreshing while asleep (RTC wake-ups) and an always-on dashboard mode. Revisit only if Tyler asks.
+- An always-on dashboard mode. (Refreshing while asleep moved into scope on 2026-11-29, see §1.)
 
 ## 2a. Away mode (outside the home network)
 

@@ -29,7 +29,27 @@ There is no database. Everything is small files on the Kindle or the server, plu
 | `kindaframe_margin_s` | number | `5` | Safety margin subtracted from the measured window. |
 | `kindaframe_window_s` | number | `60` (measured SCREEN SAVER dwell) | Measured time between sleep screen drawn and suspend. `nil` means "unknown": fetch disabled, show the saved frame only. |
 
+| `kindaframe_wake_at` | list of epochs | — | Next timed refreshes, from the server's `X-Frame-Wake` (seconds from the response → our clock's epochs). `"none"` clears it; a missing header keeps it |
+| `kindaframe_next_wake` | epoch | — | The wake currently registered with `Device.wakeup_mgr` (shown in the menu) |
+
 Effective budget = `min(budget_s, window_s - margin_s)`. If that's ≤ 2 s, don't fetch at all.
+
+### Timed refresh while asleep (kind `timer`)
+
+```
+onSuspend / end of every attempt ──▶ planWake: WakeupMgr:removeTasks(ours); addTask(next wake ≥150 s away)
+READY TO SUSPEND ──▶ KOReader hands the earliest task to powerd (rtcWakeup) ──▶ suspended
+RTC wake (~10 s early) ──15 s──▶ checkUnexpectedWakeup: powerd still SCREEN SAVER?
+   └─no (user woke it: ACTIVE) ──▶ nothing
+   └─yes ──▶ our task: powerd wakeUp ──▶ onResume (book page shows) ──▶ Wi-Fi connected (≤20 s)
+             ──▶ powerd powerButton ──▶ onSuspend: an ordinary sleep attempt, logged kind=timer
+```
+
+Why the detour through a full wake (device probe, 2026-12-02): after an RTC wake powerd stays in
+SCREEN SAVER and wifid never powers the radio back up (`cmState=NA` for the whole ~70 s, even after
+`wifid enable 0/1`). With `wakeUp`, powerd goes ACTIVE at once and Wi-Fi was usable within ~25 s
+(`cmState` only reports CONNECTED later, after its internet probe); the following sleep fetched a
+new frame in 2.7 s.
 
 ### Sleep-screen settings backup
 
@@ -85,6 +105,7 @@ Invariants:
 | `boards.daily.calendar_ics` | list of URLs | — | Private |
 | `boards.<name>.*` | board-specific | — | Validated by the board itself |
 | `timezone` | IANA name | `Etc/UTC` (set the real zone locally) | Used for "rendered at", date and agenda; validated at start |
+| `wake_at` | list of `HH:MM` | `[]` | Timed refreshes while the Kindle sleeps, in `timezone`. Sent with every frame as `X-Frame-Wake` (seconds until each of the next 6). Empty = off |
 | `dashboard.board` | string | `daily` | Must name a registered board |
 | `boards.daily.latitude` / `longitude` | float | — | Private. Weather is "unavailable" until set |
 | `boards.daily.location_label` | string | `Home` | Shown under the date |

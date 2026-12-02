@@ -4,6 +4,7 @@ Request URL building and child-process result protocol (contracts/frame-api.md).
 The download runs in a forked child; it reports back over a pipe with one short line:
   "HTTP <code>"   the request completed with that status (body is in the .part file)
   "ERR <message>" the request failed (DNS, connect, timeout, ...)
+  followed by " wake=<X-Frame-Wake>" when the server sent one, then " @<route>".
 
 Pure: no KOReader imports (unit-tested in spec/request_spec.lua).
 --]]
@@ -27,20 +28,26 @@ function M.build_url(base, w, h, batt, orient)
 end
 
 --- route: optional "home" | "away" (which server answered / was tried last)
-function M.encode_result(code, err, route)
+-- wake: optional X-Frame-Wake header value (digits and commas, or "none"; anything else is dropped)
+function M.encode_result(code, err, route, wake)
     local r = route and (" @" .. route) or ""
-    if code then return "HTTP " .. tostring(code) .. r end
+    if code then
+        local w = ""
+        if type(wake) == "string" and (wake == "none" or wake:match("^[%d,]+$")) then w = " wake=" .. wake end
+        return "HTTP " .. tostring(code) .. w .. r
+    end
     return "ERR " .. (tostring(err or "unknown"):gsub("[\r\n]", " ")) .. r
 end
 
---- @return outcome, detail, route   outcome is "ok" | "http_<code>" | "unreachable" | "timeout"
+--- @return outcome, detail, route, wake   outcome is "ok" | "http_<code>" | "unreachable" | "timeout"
 function M.classify(line)
     if type(line) ~= "string" or line == "" then return "unreachable", "no result from child" end
     local route = line:match(" @(%a+)$")
     line = line:gsub(" @%a+$", "")
     local code = line:match("^HTTP (%d+)")
     if code then
-        if code == "200" then return "ok", nil, route end
+        local wake = line:match(" wake=([%w,]+)$")
+        if code == "200" then return "ok", nil, route, wake end
         return "http_" .. code, nil, route
     end
     local err = line:match("^ERR (.*)$") or line
